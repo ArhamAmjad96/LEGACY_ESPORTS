@@ -1,8 +1,11 @@
 export default function Missing() {
   return (
-    <main>
+    <main className="section">
       <h1>Page unavailable</h1>
-      <a href="/">Return home</a>
+      <p>This page doesn’t exist or has moved.</p>
+      <a className="btn" href="/">
+        Return home
+      </a>
     </main>
   );
 }

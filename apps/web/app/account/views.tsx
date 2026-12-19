@@ -57,18 +57,28 @@ const button = (label: string, href: string) => (
 
 function Panel({
   title,
+  path,
   children,
 }: {
   title: string;
+  path?: string;
   children: React.ReactNode;
 }) {
-  return (
-    <section className="section account">
+  const body = (
+    <>
       <div className="heading">
         <h1>{title}</h1>
       </div>
       {children}
+    </>
+  );
+  return path ? (
+    <section className="section account dashboard">
+      <DashboardNav path={path} />
+      <div className="dashboard-main">{body}</div>
     </section>
+  ) : (
+    <section className="section account">{body}</section>
   );
 }
 function Line({
@@ -165,7 +175,7 @@ function RosterForm({
     </AccountForm>
   );
 }
-function DashboardNav() {
+function DashboardNav({ path }: { path: string }) {
   return (
     <nav className="account-nav" aria-label="Dashboard">
       {[
@@ -175,7 +185,11 @@ function DashboardNav() {
         ["Organizer", "/organizer"],
         ["Change password", "/reset-password"],
       ].map(([label, href]) => (
-        <Link key={href} href={href}>
+        <Link
+          key={href}
+          href={href}
+          aria-current={path === href ? "page" : undefined}
+        >
           {label}
         </Link>
       ))}
@@ -496,7 +510,7 @@ async function Overview({ client, id }: { client: Client; id: string }) {
             <button className="btn" name="response" value="accept">
               Accept
             </button>
-            <button className="btn" name="response" value="decline">
+            <button className="btn outline" name="response" value="decline">
               Decline
             </button>
           </div>
@@ -684,8 +698,7 @@ export async function AccountView({
   if (!data.user) redirect("/login");
   const id = data.user.id;
   return (
-    <Panel title={title}>
-      <DashboardNav />
+    <Panel title={title} path={"/" + path.join("/")}>
       {section !== "dashboard" ? (
         <Workspace
           client={client}

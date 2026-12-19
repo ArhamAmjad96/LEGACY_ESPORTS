@@ -54,6 +54,7 @@ test("MLBB preview", async ({ page }) => {
     "tournaments/doom-ascension-s1/brackets",
   ]) {
     await page.goto("/" + route);
+    await page.waitForLoadState("networkidle");
     await page.evaluate(async () => {
       await Promise.all(
         [...document.images].map((img) => {
@@ -88,7 +89,7 @@ test("Header search", async ({ page }) => {
   await expect(page).toHaveURL(/\/organizations\/lahore-arena$/);
   await input.fill("abyss");
   await input.press("Escape");
-  await expect(page.locator(".search-results")).toHaveCount(0);
+  await expect(page.locator(".search-results")).not.toBeVisible();
   await input.press("Enter");
   await expect(page).toHaveURL(/\/squads\/abyss$/);
   await page.setViewportSize({ width: 390, height: 844 });

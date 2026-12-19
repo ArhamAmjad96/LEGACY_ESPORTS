@@ -1,10 +1,12 @@
 import "@fontsource/barlow-condensed/latin-800-italic.css";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 import "./style.css";
 import { brand } from "@legacy/ui";
+export const viewport = { themeColor: "#111113", colorScheme: "dark" };
 export const metadata = {
   title: brand,
   description: "Discover competitive mobile esports in Pakistan.",

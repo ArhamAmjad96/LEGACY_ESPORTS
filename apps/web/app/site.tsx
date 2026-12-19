@@ -156,16 +156,18 @@ function Nav({ signedIn }: { signedIn: boolean }) {
               {k}
               <ChevronDown size={14} />
             </button>
-            {menu === k && (
-              <aside>
-                {items.map((x) => (
-                  <Link key={x} href={"/" + x}>
-                    {titles[x]}
-                    <ArrowUpRight size={15} />
-                  </Link>
-                ))}
-              </aside>
-            )}
+            <aside>
+              {items.map((x) => (
+                <Link
+                  key={x}
+                  className={path.split("/")[1] === x ? "active" : ""}
+                  href={"/" + x}
+                >
+                  {titles[x]}
+                  <ArrowUpRight size={15} />
+                </Link>
+              ))}
+            </aside>
           </div>
         ))}
         <Link className="btn host" href="/host">
@@ -188,7 +190,7 @@ function Picture({ type = "s", i }: { type?: string; i: number }) {
           i
         ] || ""
       }
-      src={"/" + type + i + ".webp"}
+      src={type === "s" ? "/crests/" + i + ".webp" : "/" + type + i + ".webp"}
     />
   );
 }
@@ -313,15 +315,15 @@ function Section({
   title,
   link,
   children,
-  dark = false,
+  tone,
 }: {
   title: string;
   link?: string;
   children: React.ReactNode;
-  dark?: boolean;
+  tone?: "secondary" | "tertiary";
 }) {
   return (
-    <section className={"section " + (dark ? "dark" : "")}>
+    <section className={tone ? "section tone-" + tone : "section"}>
       <div className="heading">
         <h2>{title}</h2>
         {link && (
@@ -601,7 +603,7 @@ function LiveHome() {
   return (
     <>
       <Hero />
-      <Section title="Host a tournament" dark>
+      <Section title="Host a tournament" tone="tertiary">
         <Host />
       </Section>
       <Section title="Community">
@@ -615,28 +617,28 @@ function Home() {
     <>
       <Hero />
       <Strip />
-      <Section title="Featured tournaments" link="tournaments">
+      <Section title="Featured tournaments" link="tournaments" tone="secondary">
         <Events home />
       </Section>
       <Section title="Top rankings" link="rankings">
         <Rankings home />
       </Section>
-      <Section title="Host your own tournament" dark>
+      <Section title="Host your own tournament" tone="tertiary">
         <Host />
       </Section>
       <Section title="Hall of Fame" link="hall-of-fame">
         <Hall />
       </Section>
-      <Section title="Livestreams" dark link="live">
+      <Section title="Livestreams" tone="secondary" link="live">
         <Live />
       </Section>
       <Section title="Latest news" link="news">
         <Directory kind="news" />
       </Section>
-      <Section title="Our partners">
+      <Section title="Our partners" tone="tertiary">
         <Sponsors />
       </Section>
-      <Section title="Join the community" dark>
+      <Section title="Join the community" tone="secondary">
         <Community />
       </Section>
     </>
@@ -1040,7 +1042,11 @@ export default function Site({
               <Content kind={kind} id={id} tab={tab} />
             </Section>
           ) : (
-            <Link href="/">Return home</Link>
+            <Section title="Page unavailable">
+              <Link className="btn" href="/">
+                Return home
+              </Link>
+            </Section>
           ))}
       </main>
       <footer>

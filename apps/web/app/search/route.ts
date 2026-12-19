@@ -7,7 +7,7 @@ export type Result = { name: string; id: string; note: string; image?: string };
 export type Group = { kind: string; items: Result[]; more: boolean };
 
 const limit = 5;
-const crest = (i: number) => "/s" + (i % squads.length) + ".webp";
+const crest = (i: number) => "/crests/" + (i % squads.length) + ".webp";
 const fixtures: Record<string, Result[]> = {
   squads: squads.map((name, i) => ({
     name,

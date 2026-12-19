@@ -64,10 +64,6 @@ export function SiteSearch({
     };
   }, [term]);
 
-  function leave() {
-    set("");
-    onClose();
-  }
   return (
     <div
       ref={box}
@@ -119,7 +115,7 @@ export function SiteSearch({
                 : await lookup(term).catch(() => null);
             const first = ready?.[0];
             if (!first) return;
-            leave();
+            onClose();
             router.push("/" + first.kind + "/" + first.items[0].id);
           }}
         >
@@ -140,70 +136,68 @@ export function SiteSearch({
             }}
           />
         </form>
-        {open && (
-          <div
-            className="search-results"
-            data-lenis-prevent
-            onClick={(e) => {
-              if ((e.target as HTMLElement).closest("a")) leave();
-            }}
-          >
-            {!term ? (
-              Object.entries(kinds).map(([kind, { label, Icon }]) => (
-                <Link key={kind} className="search-row" href={"/" + kind}>
-                  <Icon size={18} />
-                  Browse all {label.toLowerCase()}
-                  <ArrowRight size={16} />
-                </Link>
-              ))
-            ) : groups === null ? (
-              <p>Search is unavailable right now. Try again shortly.</p>
-            ) : !groups ? (
-              <p>Searching…</p>
-            ) : !groups.length ? (
-              <p>No teams, clubs or players match “{found?.term}”.</p>
-            ) : (
-              groups.map(({ kind, items, more }) => {
-                const { label, Icon } = kinds[kind];
-                return (
-                  <section key={kind} aria-label={label}>
-                    <div className="search-group">
-                      <b>{label}</b>
-                      {more && (
-                        <Link
-                          href={
-                            "/" + kind + "?q=" + encodeURIComponent(found!.term)
-                          }
-                        >
-                          See all
-                        </Link>
-                      )}
-                    </div>
-                    {items.map((item) => (
+        <div
+          className="search-results"
+          data-lenis-prevent
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest("a")) onClose();
+          }}
+        >
+          {!term ? (
+            Object.entries(kinds).map(([kind, { label, Icon }]) => (
+              <Link key={kind} className="search-row" href={"/" + kind}>
+                <Icon size={18} />
+                Browse all {label.toLowerCase()}
+                <ArrowRight size={16} />
+              </Link>
+            ))
+          ) : groups === null ? (
+            <p>Search is unavailable right now. Try again shortly.</p>
+          ) : !groups ? (
+            <p>Searching…</p>
+          ) : !groups.length ? (
+            <p>No teams, clubs or players match “{found?.term}”.</p>
+          ) : (
+            groups.map(({ kind, items, more }) => {
+              const { label, Icon } = kinds[kind];
+              return (
+                <section key={kind} aria-label={label}>
+                  <div className="search-group">
+                    <b>{label}</b>
+                    {more && (
                       <Link
-                        key={item.id}
-                        className="search-row"
-                        href={"/" + kind + "/" + item.id}
+                        href={
+                          "/" + kind + "?q=" + encodeURIComponent(found!.term)
+                        }
                       >
-                        {item.image ? (
-                          <img src={item.image} alt="" />
-                        ) : (
-                          <span className="search-icon">
-                            <Icon size={18} />
-                          </span>
-                        )}
-                        <span>
-                          <Match name={item.name} term={found!.term} />
-                          {item.note && <small>{item.note}</small>}
-                        </span>
+                        See all
                       </Link>
-                    ))}
-                  </section>
-                );
-              })
-            )}
-          </div>
-        )}
+                    )}
+                  </div>
+                  {items.map((item) => (
+                    <Link
+                      key={item.id}
+                      className="search-row"
+                      href={"/" + kind + "/" + item.id}
+                    >
+                      {item.image ? (
+                        <img src={item.image} alt="" />
+                      ) : (
+                        <span className="search-icon">
+                          <Icon size={18} />
+                        </span>
+                      )}
+                      <span>
+                        <Match name={item.name} term={found!.term} />
+                        {item.note && <small>{item.note}</small>}
+                      </span>
+                    </Link>
+                  ))}
+                </section>
+              );
+            })
+          )}
+        </div>
       </div>
       <p role="status" className="sr-only">
         {open && count !== undefined && count + " results"}
