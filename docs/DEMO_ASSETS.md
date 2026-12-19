@@ -1,0 +1,11 @@
+# DEMO ASSETS
+
+All 58 local WebP files are development illustrations generated with OpenAI ImageGen for this project and optimized with Sharp. The uploaded reference is not distributed. No game licensing or endorsement is implied. Replace visible third-party marks before commercial use.
+
+- hero.webp shows three fictional competitors.
+- s0–15 represent squads and p0–24 fictional portraits. Other players use squad crests.
+- b0–9 follow tournament array order. b10–15 cover arena, apparel, competition, crowd, map and objective.
+- Six sponsor wordmarks and seven badges use fictional names and Lucide icons. The L mark is an original temporary vector.
+- Fontsource packages supply Inter and Barlow Condensed. Preserve bundled licenses.
+
+Replace assets under apps/web/public using matching aspect ratios. Update the fixture order and this inventory together.

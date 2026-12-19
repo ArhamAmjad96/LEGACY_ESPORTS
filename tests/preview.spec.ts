@@ -1,0 +1,73 @@
+import { test, expect } from "@playwright/test";
+test("MLBB preview", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  for (const width of [1920, 1440, 1280, 1024, 768, 430, 390, 375, 320]) {
+    await page.setViewportSize({ width, height: width > 800 ? 980 : 844 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(180);
+    if ([1440, 390, 320, 768].includes(width))
+      await page.screenshot({ path: "docs/screens/" + width + ".png" });
+    expect
+      .soft(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        "" + width,
+      )
+      .toBe(width);
+  }
+  await page.getByLabel("Next match").click();
+  await expect(page.locator(".duel")).toContainText("Lionheart");
+  await page.getByLabel("Toggle navigation").click();
+  await page.locator("nav").getByText("Tournaments", { exact: true }).click();
+  await page.getByRole("button", { name: "Registration Open" }).click();
+  await expect(page.locator(".event")).toHaveCount(3);
+  await page.locator(".event").first().click();
+  await page.getByText("Register squad").click();
+  for (const box of await page.getByRole("checkbox").all()) await box.check();
+  await page.getByText("Review lineup").click();
+  await expect(
+    page.getByText("No registration has been submitted."),
+  ).toBeVisible();
+  for (const route of [
+    "",
+    "squads",
+    "squads/abyss",
+    "players",
+    "players/zain",
+    "rankings",
+    "hall-of-fame",
+    "achievements",
+    "live",
+    "news",
+    "merchandise",
+    "contact",
+    "login",
+    "register",
+    "host",
+    "organizations",
+    "games",
+    "tournaments/doom-ascension-s1/brackets",
+  ]) {
+    await page.goto("/" + route);
+    await page.evaluate(async () => {
+      await Promise.all(
+        [...document.images].map((img) => {
+          img.loading = "eager";
+          return img.decode();
+        }),
+      );
+    });
+    expect
+      .soft(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        route,
+      )
+      .toBe(320);
+  }
+  expect(errors).toEqual([]);
+});
