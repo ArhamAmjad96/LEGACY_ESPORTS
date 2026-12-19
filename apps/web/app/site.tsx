@@ -1,7 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useEffect, useRef, createContext, useContext } from "react";
+import {
+  Fragment,
+  useState,
+  useEffect,
+  useRef,
+  createContext,
+  useContext,
+} from "react";
 import {
   ArrowUpRight,
   ArrowRight,
@@ -23,7 +30,6 @@ import {
   Swords,
   Gamepad2,
 } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import { statuses, slug } from "@legacy/shared";
 import {
   squads,
@@ -62,7 +68,7 @@ function Nav({ signedIn }: { signedIn: boolean }) {
       if (!ref.current?.contains(e.target as Node)) set("");
     };
     scroll();
-    window.addEventListener("scroll", scroll);
+    window.addEventListener("scroll", scroll, { passive: true });
     document.addEventListener("pointerdown", close);
     document.addEventListener("focusin", close);
     return () => {
@@ -176,6 +182,44 @@ function Picture({ type = "s", i }: { type?: string; i: number }) {
     />
   );
 }
+// Each letter's step drives its animation delay, so effects cross the rows diagonally.
+const headline = ["Compete.", "Organize.", "Build your legacy."].map(
+  (text, row) => {
+    let step = row * 4;
+    return text
+      .split(" ")
+      .map((word) => [...word].map((letter) => ({ letter, step: step++ })));
+  },
+);
+function Headline() {
+  return (
+    <h1>
+      <span className="sr-only">Compete. Organize. Build your legacy.</span>
+      {headline.map((words, row) => (
+        <span
+          className={row === 2 ? "line gold" : "line"}
+          key={row}
+          aria-hidden
+        >
+          {words.map((letters, w) => (
+            <Fragment key={w}>
+              {w > 0 && " "}
+              {letters.map(({ letter, step }) => (
+                <span
+                  className="letter"
+                  key={step}
+                  style={{ "--step": step } as React.CSSProperties}
+                >
+                  {letter}
+                </span>
+              ))}
+            </Fragment>
+          ))}
+        </span>
+      ))}
+    </h1>
+  );
+}
 function Hero() {
   return (
     <section className="hero">
@@ -187,13 +231,7 @@ function Hero() {
       />
       <div className="copy">
         <div className="eyebrow">Mobile Legends: Bang Bang</div>
-        <h1>
-          Compete.
-          <br />
-          Organize.
-          <br />
-          <em>Build your legacy.</em>
-        </h1>
+        <Headline />
         <p>
           Discover tournaments, build your squad and make your mark on the
           competitive scene.
@@ -272,15 +310,8 @@ function Section({
   children: React.ReactNode;
   dark?: boolean;
 }) {
-  const reduced = useReducedMotion();
   return (
-    <motion.section
-      className={"section " + (dark ? "dark" : "")}
-      initial={false}
-      whileInView={reduced ? undefined : { opacity: [0.9, 1], y: [10, 0] }}
-      transition={{ duration: 0.42 }}
-      viewport={{ once: true }}
-    >
+    <section className={"section " + (dark ? "dark" : "")}>
       <div className="heading">
         <h2>{title}</h2>
         {link && (
@@ -290,7 +321,7 @@ function Section({
         )}
       </div>
       {children}
-    </motion.section>
+    </section>
   );
 }
 function Filters({
@@ -989,8 +1020,9 @@ export default function Site({
       const l = new Lenis({
         autoRaf: true,
         anchors: true,
-        lerp: 0.2,
+        lerp: 0.09,
         allowNestedScroll: true,
+        stopInertiaOnNavigate: true,
       });
       stop = () => l.destroy();
     });

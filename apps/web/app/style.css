@@ -91,11 +91,15 @@ header {
   padding: 0 4%;
   gap: 4vw;
   background: var(--paper);
-  transition: height 0.25s;
+  transition:
+    height 0.25s,
+    margin-bottom 0.25s;
   box-shadow: 0 1px 0 #1111;
 }
+/* The margin replaces the lost height, so the page does not shift mid-scroll. */
 header.small {
   height: 68px;
+  margin-bottom: 14px;
 }
 .brand,
 h1,
@@ -252,8 +256,47 @@ h1 {
   letter-spacing: -0.018em;
   animation: rise 0.68s;
 }
-em {
-  color: var(--color-gold-400);
+.hero h1 {
+  animation: none;
+}
+.line {
+  position: relative;
+  display: block;
+  white-space: nowrap;
+}
+.letter {
+  display: inline-block;
+  animation:
+    strike 0.75s cubic-bezier(0.16, 1, 0.3, 1) backwards,
+    wave 5s ease-in-out infinite,
+    glint 5s ease-in-out infinite;
+  animation-delay:
+    calc(var(--step) * 38ms), calc(1.5s + var(--step) * 55ms),
+    calc(1.5s + var(--step) * 55ms);
+}
+/* The padding keeps slanted glyph edges inside each clipped background. */
+.gold .letter {
+  padding: 0.1em 0.14em;
+  margin: -0.1em -0.14em;
+  color: transparent;
+  background: linear-gradient(
+      105deg,
+      var(--color-gold-400) 34%,
+      var(--color-ivory-50) 50%,
+      var(--color-gold-400) 66%
+    )
+    100% 0 / 300% 100%;
+  background-clip: text;
+  animation-name: strike, wave, shine;
+  animation-duration: 0.75s, 5s, 3.2s;
+}
+.gold:before {
+  content: "";
+  position: absolute;
+  inset: -25% 20% -25% -6%;
+  z-index: -1;
+  background: radial-gradient(closest-side, #b8955d59, transparent);
+  animation: glow 3.5s ease-in-out infinite alternate;
 }
 p {
   margin: 18px 0 24px;
@@ -573,11 +616,86 @@ article {
     transform: scale(1.04);
   }
 }
+@keyframes strike {
+  from {
+    opacity: 0;
+    transform: translate(-0.3em, 0.45em) skewX(-16deg) scale(1.3);
+  }
+}
+@keyframes wave {
+  0%,
+  16%,
+  100% {
+    translate: 0 0;
+  }
+  7% {
+    translate: 0 -0.1em;
+  }
+}
+@keyframes glint {
+  0%,
+  16%,
+  100% {
+    color: inherit;
+  }
+  7% {
+    color: var(--color-gold-300);
+  }
+}
+@keyframes shine {
+  30%,
+  100% {
+    background-position: 0 0;
+  }
+}
+@keyframes glow {
+  from {
+    opacity: 0.25;
+  }
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    translate: 0 44px;
+  }
+}
+@keyframes drift {
+  to {
+    translate: 0 10%;
+  }
+}
+main > .section:first-child:not(.account) {
+  animation: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+/* Scroll effects follow the scrollbar, so they never start late or jump.
+   They animate translate and leave transform free for hover states. */
 @supports (animation-timeline: view()) {
-  .section > .heading {
-    animation: rise linear both;
+  .section > .heading,
+  .section .grid3 > *,
+  .section .grid2 > *,
+  .section .directory > *,
+  .section .board > *,
+  .section .partners > * {
+    animation: reveal cubic-bezier(0.3, 0.7, 0.3, 1) both;
     animation-timeline: view();
-    animation-range: entry 0% entry 95%;
+    animation-range: entry 0px entry 150px;
+  }
+  @media (min-width: 701px) {
+    .grid3 > :nth-child(3n + 2) {
+      animation-range: entry 25px entry 175px;
+    }
+    .grid3 > :nth-child(3n) {
+      animation-range: entry 50px entry 200px;
+    }
+    .photo {
+      animation:
+        zoom 0.95s,
+        drift linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range:
+        normal,
+        0 100vh;
+    }
   }
 }
 
@@ -604,6 +722,9 @@ article {
     height: 68px;
     justify-content: space-between;
     padding-inline: var(--pad);
+  }
+  header.small {
+    margin-bottom: 0;
   }
   .burger {
     display: block;
