@@ -629,7 +629,11 @@ export async function AccountView({
   if (!client)
     return (
       <Panel title={title}>
-        <p>Supabase is not configured for this environment.</p>
+        <p role="status">
+          {authTitles[section]
+            ? "Accounts aren’t connected yet. Sign-in and registration will open once they are."
+            : "Accounts aren’t connected yet, so this page is locked. It will need a signed-in account."}
+        </p>
         <Link href="/">Return to Legacy Esports →</Link>
       </Panel>
     );

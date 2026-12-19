@@ -14,4 +14,6 @@ The web app is set up for shadcn components through apps/web/components.json and
 
 The person deploys the web app on Vercel from master with Root Directory apps/web. apps/web/vercel.json sets the framework to Next.js, which overrides the dashboard preset. Without it Vercel looked for a server file and failed with "No entrypoint found". The NestJS API is not part of that deployment.
 
+The first working build on Vercel answered every page with 500 FUNCTION_INVOCATION_FAILED. A production build without any variables works locally, but a badly formed NEXT_PUBLIC_SUPABASE_URL crashed the proxy and so every page. Such a value is now ignored and the site shows its demo content. The Vercel runtime log has not been seen, so the live cause is not confirmed. The variables to add later are in [Supabase setup](SUPABASE_SETUP.md).
+
 The header search covers squads, organizations and players with live results, and links to the rankings. It reads the demo records, or Supabase once configured.

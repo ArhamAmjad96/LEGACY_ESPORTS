@@ -1,6 +1,7 @@
 import Site from "../site";
 import { AccountView, PublicDirectory } from "../account/views";
-import { supabase, supabaseConfig } from "../../lib/supabase";
+import { supabase } from "../../lib/supabase";
+import { supabaseConfig } from "../../lib/supabase-config";
 
 export const dynamic = "force-dynamic";
 

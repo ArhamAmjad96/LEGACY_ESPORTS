@@ -13,6 +13,21 @@ The platform administrator role is provisioned by a trusted Supabase operator. I
 
 Fictional homepage and competition fixtures are disabled by default when Supabase is configured. You can explicitly opt in on a local environment with `LEGACY_DEMO=1`. The player, squad and organization directories use live records whenever Supabase is configured.
 
+## Vercel environment variables
+
+The site runs on Vercel without any variables. It shows the demo content, login and registration say that accounts aren't connected, and dashboards stay locked. A Supabase address that isn't a full `https://` URL is ignored in the same way, and the server log names the variable to fix.
+
+Once the Supabase project is ready, add these under Settings → Environment Variables for Production, then create a new deployment. The `NEXT_PUBLIC_` values are built into the site, so an existing deployment does not pick them up.
+
+| Name | Value |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | The project URL, such as `https://your-project.supabase.co`. No quotes, and not the dashboard address. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | The publishable key, which starts with `sb_publishable_`. Never the secret or service-role key. |
+| `LEGACY_SITE_URL` | The live site address with `https://` and no slash at the end. Account emails link to it. |
+| `LEGACY_DEMO` | Optional. `1` keeps the sample tournaments visible after Supabase is connected. |
+
+Add the live address and its `/auth/confirm` page to the Supabase Site URL and redirect URLs as in step 4. Never put `DATABASE_URL` on the web project, because the site does not use it.
+
 Run `node tests/accounts-db.mjs` for the isolated PostgreSQL migration and access checks. This test simulates Supabase database roles and does not contact a project or send email.
 
 See [Supabase's Next.js Auth guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs).

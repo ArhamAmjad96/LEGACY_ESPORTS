@@ -18,7 +18,7 @@ export async function accountAction(
   form: FormData,
 ): Promise<string> {
   const client = await supabase();
-  if (!client) return "Connect the development Supabase project to continue.";
+  if (!client) return "Accounts aren’t connected yet. Nothing was saved.";
   const action = form.get("action");
   const address = email.safeParse(form.get("email"));
   const secret = password.safeParse(form.get("password"));
