@@ -71,3 +71,29 @@ test("MLBB preview", async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+test("Header search", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const input = page.getByRole("searchbox", { name: "Search teams" });
+  await input.fill("r");
+  await expect(page.locator(".search-group b")).toHaveText([
+    "Teams",
+    "Clubs",
+    "Players",
+  ]);
+  await input.fill("lahore");
+  await expect(page.locator(".search-results section")).toHaveCount(1);
+  await input.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/organizations\/lahore-arena$/);
+  await input.fill("abyss");
+  await input.press("Escape");
+  await expect(page.locator(".search-results")).toHaveCount(0);
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/squads\/abyss$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Search teams" }).click();
+  await input.fill("zain");
+  await page.locator(".search-row").first().click();
+  await expect(page).toHaveURL(/\/players\/zain$/);
+});

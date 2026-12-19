@@ -3,6 +3,7 @@ export const squads =
   "Abyss|Red Legion|Frost Wolves|Lionheart|Riptide|Venom|Phoenix|Golden Eagles|Phantom Five|Royal Hunters|Inferno|Titan|Cobra|Foxfire|Rampage|Nightfall".split(
     "|",
   );
+export const roles = ["Jungle", "Gold lane", "Mid lane", "EXP lane", "Roam"];
 export const orgs = [
   "Legacy Esports",
   "Lahore Arena",

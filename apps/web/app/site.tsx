@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Fragment,
   useState,
@@ -36,6 +36,7 @@ import {
   players,
   events,
   orgs,
+  roles,
   articles,
   lists,
   titles,
@@ -43,6 +44,7 @@ import {
   pathFor,
   date,
 } from "./demo";
+import { SiteSearch } from "./search";
 const Today = createContext("");
 function Brand() {
   return (
@@ -60,6 +62,7 @@ function Brand() {
 function Nav({ signedIn }: { signedIn: boolean }) {
   const path = usePathname();
   const [menu, set] = useState("");
+  const drawer = !!menu && menu !== "search";
   const ref = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -81,7 +84,6 @@ function Nav({ signedIn }: { signedIn: boolean }) {
     Community: ["achievements", "hall-of-fame", "news", "live", "community"],
     More: [
       "games",
-      "organizations",
       "sponsors",
       "merchandise",
       "about",
@@ -94,7 +96,7 @@ function Nav({ signedIn }: { signedIn: boolean }) {
     <header
       ref={ref}
       onKeyDown={(e) => {
-        if (menu && e.key === "Tab" && innerWidth <= 1100) {
+        if (drawer && e.key === "Tab" && innerWidth <= 1100) {
           const last = ref.current?.querySelector<HTMLAnchorElement>(".sign");
           if (e.shiftKey && document.activeElement === trigger.current) {
             e.preventDefault();
@@ -111,22 +113,30 @@ function Nav({ signedIn }: { signedIn: boolean }) {
       }}
     >
       <Brand />
+      <SiteSearch
+        open={menu === "search"}
+        onOpen={() => set("search")}
+        onClose={() => set("")}
+      />
       <button
         ref={trigger}
         className="burger"
         aria-label="Toggle navigation"
-        aria-expanded={!!menu}
-        onClick={() => set(menu ? "" : "drawer")}
+        aria-expanded={drawer}
+        onClick={() => set(drawer ? "" : "drawer")}
       >
-        {menu ? <X /> : <Menu />}
+        {drawer ? <X /> : <Menu />}
       </button>
       <nav
-        className={menu ? "open" : ""}
+        className={drawer ? "open" : ""}
+        onFocus={() => {
+          if (menu === "search") set("");
+        }}
         onClick={(e) => {
           if ((e.target as HTMLElement).closest("a")) set("");
         }}
       >
-        {["", "tournaments", "squads", "players", "rankings"].map((k) => (
+        {["", "tournaments", "players", "rankings"].map((k) => (
           <Link
             key={k}
             className={path.split("/")[1] === k ? "active" : ""}
@@ -399,25 +409,34 @@ function Events({
     </>
   );
 }
-function Search({ on }: { on: (s: string) => void }) {
+function Search({ on, value }: { on: (s: string) => void; value?: string }) {
   return (
     <input
       type="search"
       aria-label="Search"
       placeholder="Search by name…"
+      defaultValue={value}
       onChange={(e) => on(e.target.value)}
     />
   );
 }
-function Directory({ kind, ids }: { kind: string; ids?: number[] }) {
-  const [query, set] = useState("");
+function Directory({
+  kind,
+  ids,
+  q = "",
+}: {
+  kind: string;
+  ids?: number[];
+  q?: string;
+}) {
+  const [query, set] = useState(q);
   const names = lists[kind],
     filtered = (ids || names.map((_, i) => i)).filter((i) =>
       names[i].toLowerCase().includes(query.toLowerCase()),
     );
   return (
     <>
-      {names.length > 10 && !ids && <Search on={set} />}
+      {(q || names.length > 10) && !ids && <Search on={set} value={q} />}
       <div
         className={
           kind === "news" ? "grid3" : kind === "games" ? "grid2" : "directory"
@@ -582,18 +601,6 @@ function LiveHome() {
   return (
     <>
       <Hero />
-      <Section title="Mobile Legends: Bang Bang">
-        <div className="grid2 feature">
-          <Picture type="b" i={14} />
-          <div>
-            <h3>Five roles. One squad.</h3>
-            <p>Find MLBB players and follow their squads.</p>
-            <Link className="btn" href="/squads">
-              Explore squads <ArrowRight />
-            </Link>
-          </div>
-        </div>
-      </Section>
       <Section title="Host a tournament" dark>
         <Host />
       </Section>
@@ -610,21 +617,6 @@ function Home() {
       <Strip />
       <Section title="Featured tournaments" link="tournaments">
         <Events home />
-      </Section>
-      <Section title="Mobile Legends: Bang Bang" dark>
-        <div className="grid2 feature">
-          <Picture type="b" i={14} />
-          <div>
-            <h3>Five roles. One squad.</h3>
-            <p>
-              Explore the players behind every lane and follow Pakistan’s MLBB
-              squads from opening draft to the final push.
-            </p>
-            <Link href="/squads" className="btn">
-              Meet the squads <ArrowRight />
-            </Link>
-          </div>
-        </div>
       </Section>
       <Section title="Top rankings" link="rankings">
         <Rankings home />
@@ -650,7 +642,6 @@ function Home() {
     </>
   );
 }
-const roles = ["Jungle", "Gold lane", "Mid lane", "EXP lane", "Roam"];
 function Signup({ slots }: { slots: number }) {
   const [team, set] = useState(slots),
     [step, next] = useState(0);
@@ -866,6 +857,7 @@ function Content({
   id?: string;
   tab?: string;
 }) {
+  const q = useSearchParams().get("q") ?? "";
   const i = lists[kind]?.findIndex((s) => slug(s) === id) ?? -1;
   if (id && i < 0) return <Link href="/">Page unavailable · Return home</Link>;
   if (kind === "tournaments")
@@ -878,7 +870,7 @@ function Content({
         <Events />
       </>
     );
-  if (lists[kind] && !id) return <Directory kind={kind} />;
+  if (lists[kind] && !id) return <Directory key={q} kind={kind} q={q} />;
   if (kind === "organizations") return <Events filter={orgs[i]} />;
   if (kind === "squads")
     return (
