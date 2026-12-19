@@ -1096,6 +1096,8 @@ const GhostFibers = ({
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      // Local change: a still or non-interactive background ignores the pointer.
+      if (reduce || !settingsRef.current.mouseInteraction) return;
       const rect = container.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
@@ -1110,7 +1112,10 @@ const GhostFibers = ({
       if (!s.mouseInteraction || !s.pulseOnClick || event.button !== 0 || reduce) return;
       if (
         event.target instanceof Element &&
-        event.target.closest('a, button, input, textarea, select, label, [role="button"]')
+        // Local change: the header, forms, menus and dialogs are skipped too.
+        event.target.closest(
+          'a, button, input, textarea, select, label, [role="button"], header, form, summary, dialog'
+        )
       )
         return;
       const rect = container.getBoundingClientRect();
@@ -1150,7 +1155,8 @@ const GhostFibers = ({
     wake();
 
     wakeRef.current = () => {
-      if (!raf) render();
+      // Local change: resize() also draws, and it applies a changed dpr.
+      resize();
       wake();
     };
 
