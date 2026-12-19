@@ -37,6 +37,7 @@ import {
   pathFor,
   date,
 } from "./demo";
+import { Hero } from "./hero";
 import { SiteSearch } from "./search";
 const Today = createContext("");
 function Brand() {
@@ -187,56 +188,6 @@ function Picture({ type = "s", i }: { type?: string; i: number }) {
     />
   );
 }
-function Headline() {
-  return (
-    <h1>
-      <span className="line">Compete.</span>{" "}
-      <span className="line">Organize.</span>{" "}
-      <span className="line">
-        Build your <span className="sr-only">legacy.</span>
-        <span className="legacy" aria-hidden>
-          {[..."legacy."].map((letter, step) => (
-            <span
-              className="letter"
-              key={step}
-              style={{ "--step": step } as React.CSSProperties}
-            >
-              {letter}
-            </span>
-          ))}
-        </span>
-      </span>
-    </h1>
-  );
-}
-function Hero() {
-  return (
-    <section className="hero">
-      <img
-        fetchPriority="high"
-        className="photo"
-        src="/hero.webp"
-        alt="Three Legacy Esports competitors under arena floodlights"
-      />
-      <div className="copy">
-        <div className="eyebrow">Mobile Legends: Bang Bang</div>
-        <Headline />
-        <p>
-          Discover tournaments, build your squad and make your mark on the
-          competitive scene.
-        </p>
-        <div className="actions">
-          <Link className="btn" href="/tournaments">
-            Explore Tournaments <ArrowRight size={19} />
-          </Link>
-          <Link className="btn outline" href="/host">
-            <Trophy size={18} /> Host a Tournament
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
-}
 function Strip() {
   const [n, set] = useState(0);
   const i = [0, 0, 4][n],
@@ -292,15 +243,13 @@ function Section({
   title,
   link,
   children,
-  tone,
 }: {
   title: string;
   link?: string;
   children: React.ReactNode;
-  tone?: "secondary" | "tertiary";
 }) {
   return (
-    <section className={tone ? "section tone-" + tone : "section"}>
+    <section className="section">
       <div className="heading">
         <h2>{title}</h2>
         {link && (
@@ -580,7 +529,7 @@ function LiveHome() {
   return (
     <>
       <Hero />
-      <Section title="Host a tournament" tone="tertiary">
+      <Section title="Host a tournament">
         <Host />
       </Section>
       <Section title="Community">
@@ -594,28 +543,28 @@ function Home() {
     <>
       <Hero />
       <Strip />
-      <Section title="Featured tournaments" link="tournaments" tone="secondary">
+      <Section title="Featured tournaments" link="tournaments">
         <Events home />
       </Section>
       <Section title="Top rankings" link="rankings">
         <Rankings home />
       </Section>
-      <Section title="Host your own tournament" tone="tertiary">
+      <Section title="Host your own tournament">
         <Host />
       </Section>
       <Section title="Hall of Fame" link="hall-of-fame">
         <Hall />
       </Section>
-      <Section title="Livestreams" tone="secondary" link="live">
+      <Section title="Livestreams" link="live">
         <Live />
       </Section>
       <Section title="Latest news" link="news">
         <Directory kind="news" />
       </Section>
-      <Section title="Our partners" tone="tertiary">
+      <Section title="Our partners">
         <Sponsors />
       </Section>
-      <Section title="Join the community" tone="secondary">
+      <Section title="Join the community">
         <Community />
       </Section>
     </>

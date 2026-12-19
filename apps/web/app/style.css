@@ -29,9 +29,16 @@
   --background-tertiary: var(--color-dark-charcoal);
   --foreground: var(--color-primary-white);
   --foreground-secondary: var(--color-secondary-text);
-  --surface: var(--color-charcoal);
-  --surface-elevated: var(--color-steel);
-  --card: var(--color-charcoal);
+  /* Surfaces are see-through so the animated background shows behind them. */
+  --surface: color-mix(in srgb, var(--color-charcoal) 80%, transparent);
+  --surface-elevated: color-mix(in srgb, var(--color-steel) 88%, transparent);
+  --card: color-mix(in srgb, var(--color-graphite) 78%, transparent);
+  --panel: color-mix(in srgb, var(--color-graphite) 88%, transparent);
+  --strip: color-mix(in srgb, var(--color-dark-charcoal) 78%, transparent);
+  --bar: color-mix(in srgb, var(--color-obsidian) 82%, transparent);
+  --bar-top: color-mix(in srgb, var(--color-obsidian) 45%, transparent);
+  --modal: color-mix(in srgb, var(--color-graphite) 96%, transparent);
+  --stripe: rgb(255 255 255 / 0.035);
   --card-foreground: var(--color-primary-white);
   --primary: var(--color-emerald-500);
   --primary-hover: var(--color-emerald-400);
@@ -42,8 +49,9 @@
   --muted-foreground: var(--color-muted-text);
   --accent: var(--color-emerald-500);
   --accent-foreground: var(--color-obsidian);
-  --border: var(--color-border-grey);
-  --input: var(--color-graphite);
+  --border: rgb(255 255 255 / 0.08);
+  --border-hover: color-mix(in srgb, var(--color-emerald-500) 40%, transparent);
+  --input: color-mix(in srgb, var(--color-obsidian) 85%, transparent);
   /* Border Grey alone is too faint to outline a field, so this mixes in text grey. */
   --input-border: color-mix(
     in srgb,
@@ -51,10 +59,10 @@
     var(--color-border-grey)
   );
   --ring: var(--color-emerald-500);
-  --sidebar: var(--color-obsidian);
+  --sidebar: var(--panel);
   --sidebar-foreground: var(--color-primary-white);
   --sidebar-primary: var(--color-emerald-500);
-  --popover: var(--color-dark-charcoal);
+  --popover: rgb(29 29 32 / 0.95);
   --popover-foreground: var(--color-primary-white);
   --destructive: #ff8080;
   --success: var(--color-emerald-400);
@@ -62,9 +70,10 @@
   --info: #6fb5f5;
   --live: #ff6468;
   --shadow: 0 18px 35px #0006;
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --fast: 0.2s;
   --medium: 0.24s;
+  --header: 82px;
   --pad: max(6vw, (100vw - 1480px) / 2);
   --face: "Barlow Condensed", sans-serif;
   --text: Inter, sans-serif;
@@ -106,6 +115,64 @@ body {
   background: var(--background);
   color: var(--foreground);
   font: 400 16px/1.55 var(--text);
+}
+/* One fixed layer behind every page. All content sits above it in .site. */
+.ghost-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--background);
+}
+.site {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+/* Quiets the fibers behind page content. The hero shows them at full strength. */
+.ghost-background:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  opacity: 0.35;
+}
+body:has(.hero) .ghost-background:after {
+  opacity: 0.15;
+}
+@supports (animation-timeline: scroll()) {
+  body:has(.hero) .ghost-background:after {
+    animation: quiet linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 70vh;
+  }
+}
+/* Runs past the viewport so the canvas's own edge fade stays gentle on screen. */
+.ghost-canvas {
+  position: absolute;
+  inset: -5%;
+}
+/* Stands in for the animation when WebGL is unavailable. */
+.ghost-still {
+  height: 100%;
+  background:
+    radial-gradient(
+      ellipse 70% 22% at 50% 50%,
+      color-mix(in srgb, var(--color-emerald-700) 30%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 45% 30% at 85% 15%,
+      color-mix(in srgb, var(--color-emerald-800) 45%, transparent),
+      transparent
+    );
+  rotate: -18deg;
+  scale: 1.5;
 }
 ::selection {
   background: var(--primary);
@@ -195,19 +262,23 @@ header {
   position: sticky;
   top: 0;
   z-index: 5;
-  height: 82px;
+  height: var(--header);
   padding: 0 4%;
   gap: 2.4vw;
-  background: var(--background);
+  background: var(--bar-top);
   transition:
     height 0.25s,
-    margin-bottom 0.25s;
+    margin-bottom 0.25s,
+    background-color 0.25s,
+    backdrop-filter 0.25s;
   box-shadow: 0 1px 0 var(--border);
 }
 /* The margin replaces the lost height, so the page does not shift mid-scroll. */
 header.small {
   height: 68px;
   margin-bottom: 14px;
+  background: var(--bar);
+  backdrop-filter: blur(16px);
 }
 /* Promotional type is slanted. Section headings are upright. */
 .brand,
@@ -441,6 +512,10 @@ aside .active {
   color: var(--secondary-foreground);
   border-color: var(--input-border);
 }
+/* Tailwind also has an outline utility, which would add a white ring. */
+.outline:not(:focus-visible) {
+  outline: none;
+}
 .outline:hover {
   background: var(--secondary);
   color: var(--primary-hover);
@@ -448,64 +523,53 @@ aside .active {
 }
 .hero {
   isolation: isolate;
-  background: var(--background);
   position: relative;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  /* Fills the first screen under the header and lets the next section peek in. */
+  min-height: calc(94dvh - var(--header));
+  padding: 80px 5vw;
+  text-align: center;
 }
-.photo {
-  position: absolute;
-  right: 0;
-  height: 100%;
-  width: 63%;
-  object-fit: cover;
-  object-position: center top;
-  z-index: -3;
-  animation: zoom 0.95s;
-}
-.hero:before,
-.hero:after {
+/* Darkens the fibers behind the text and fades out before any edge. */
+.hero:before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-}
-.hero:before {
-  background:
-    linear-gradient(
-      90deg,
-      var(--background) 30%,
-      var(--background) 37%,
-      transparent 61%
-    ),
-    linear-gradient(0deg, var(--background), transparent 30%);
-  z-index: -2;
-}
-.hero:after {
-  background: radial-gradient(var(--accent) 1.35px, transparent 1.6px) 0 0/9px
-    9px;
-  mask-image:
-    radial-gradient(ellipse 17% 40% at -4% 0%, black, transparent),
-    radial-gradient(ellipse 12% 30% at 0% 100%, #0009, transparent);
-}
-.copy {
-  padding: clamp(56px, 5vw, 110px) var(--pad);
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--background) 72%, transparent),
+    color-mix(in srgb, var(--background) 48%, transparent) 45%,
+    transparent
+  );
 }
 .eyebrow {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 14px;
+  max-width: 100%;
   text-transform: uppercase;
+  white-space: nowrap;
   font-weight: 700;
   color: var(--primary);
   letter-spacing: 0.14em;
-  font-size: clamp(12px, 1vw, 18px);
-  margin-bottom: 20px;
+  font-size: clamp(14px, 1.1vw, 16px);
+  margin-bottom: 22px;
 }
 .eyebrow:before,
+.eyebrow:after {
+  content: "";
+  width: 40px;
+  height: 2px;
+  background: var(--accent);
+}
 .heading > :is(h1, h2):before {
   content: "";
-  width: 36px;
-  height: 3px;
   background: var(--accent);
   transform: skew(-20deg);
 }
@@ -517,13 +581,22 @@ h1 {
 }
 .hero h1 {
   animation: none;
+  font-size: clamp(90px, 7vw, 120px);
 }
 .line {
   display: block;
   white-space: nowrap;
 }
-.legacy {
+.accent {
   color: var(--primary);
+}
+.mask,
+.mask > span {
+  display: inline-block;
+}
+/* Clips the lower edge only, so text can slide up from behind it. */
+.mask {
+  clip-path: inset(-0.3em -0.3em 0);
 }
 /* The letters strike in, then repeat a wave and a shine. */
 @media (prefers-reduced-motion: no-preference) {
@@ -542,20 +615,48 @@ h1 {
       100% 0 / 300% 100%;
     background-clip: text;
     animation:
-      strike 0.75s var(--ease) calc(0.15s + var(--step) * 60ms) backwards,
-      wave 5s ease-in-out calc(1.5s + var(--step) * 55ms) infinite,
-      shine 3.2s ease calc(1.5s + var(--step) * 55ms) infinite;
+      strike 0.75s var(--ease) calc(0.5s + var(--step) * 55ms) backwards,
+      wave 5s ease-in-out calc(1.9s + var(--step) * 55ms) infinite,
+      shine 3.2s ease calc(1.9s + var(--step) * 55ms) infinite;
   }
 }
 p {
   margin: 18px 0 24px;
   max-width: 68ch;
 }
-.copy p {
-  font-size: clamp(16px, 1.22vw, 22px);
-  max-width: 26em;
+.hero p {
+  font-size: clamp(16px, 1.3vw, 20px);
+  max-width: 600px;
+  text-wrap: balance;
   color: var(--foreground);
-  margin: 24px 0 30px;
+  margin: 26px 0 34px;
+}
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+.cta svg {
+  transition: translate var(--medium) var(--ease);
+}
+.cta .btn:hover svg:last-child {
+  translate: 4px;
+}
+.scroll-cue {
+  position: absolute;
+  bottom: 18px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--foreground-secondary);
+}
+.scroll-cue svg {
+  animation: bob 2.4s ease-in-out infinite;
+}
+.hero + * {
+  scroll-margin-top: 67px;
 }
 .actions {
   gap: 16px;
@@ -565,7 +666,8 @@ p {
   padding: 25px var(--pad);
   justify-content: space-between;
   border-block: 1px solid var(--border);
-  background: var(--background-tertiary);
+  background: var(--strip);
+  backdrop-filter: blur(12px);
 }
 .status b {
   display: flex;
@@ -628,16 +730,14 @@ p {
   border-radius: 3px;
 }
 main {
+  flex: 1 0 auto;
   min-height: 72vh;
 }
 .section {
   padding: 60px var(--pad);
 }
-.tone-secondary {
-  background: var(--background-secondary);
-}
-.tone-tertiary {
-  background: var(--background-tertiary);
+.section + .section {
+  border-top: 1px solid var(--border);
 }
 .heading {
   justify-content: space-between;
@@ -725,10 +825,18 @@ h3 {
   overflow: hidden;
   border-radius: 7px;
 }
+.event,
+.tile,
+.board,
+.podium a,
+form,
+details {
+  backdrop-filter: blur(10px);
+}
 .event:hover,
 a.tile:hover {
   color: var(--card-foreground);
-  border-color: var(--primary);
+  border-color: var(--border-hover);
   transform: translateY(-4px);
 }
 .event:hover h3,
@@ -825,6 +933,7 @@ a.tile:hover h3 {
   width: min(30vw, 250px);
 }
 .board {
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 7px;
   overflow: hidden;
@@ -832,21 +941,20 @@ a.tile:hover h3 {
 .board > * {
   width: 100%;
   padding: 15px 4%;
-  background: var(--card);
   font-weight: 600;
 }
 .board > * + * {
   border-top: 1px solid var(--border);
 }
 .board > a:nth-child(odd) {
-  background: var(--background-tertiary);
+  background: var(--stripe);
 }
 .board > a:hover {
   background: var(--surface-elevated);
   box-shadow: inset 3px 0 var(--primary);
 }
 .board > button {
-  background: var(--background-secondary);
+  background: var(--stripe);
   text-align: left;
 }
 .board img,
@@ -881,7 +989,7 @@ footer {
   padding: 44px var(--pad);
   font-size: 14px;
   color: var(--foreground-secondary);
-  background: var(--background);
+  background: var(--bar);
   border-top: 1px solid var(--border);
 }
 footer .brand {
@@ -926,7 +1034,7 @@ progress {
   accent-color: var(--primary);
 }
 option {
-  background: var(--popover);
+  background: var(--background-secondary);
 }
 label {
   font-weight: 500;
@@ -973,22 +1081,20 @@ summary {
 /* Base styles for elements the next features will need. */
 table {
   width: 100%;
+  background: var(--card);
   border: 1px solid var(--border);
   text-align: left;
 }
 th {
-  background: var(--background-secondary);
+  background: var(--stripe);
 }
 th,
 td {
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
 }
-tbody tr {
-  background: var(--card);
-}
 tbody tr:nth-child(even) {
-  background: var(--background-tertiary);
+  background: var(--stripe);
 }
 tbody tr:hover,
 tbody tr[aria-selected="true"] {
@@ -998,7 +1104,7 @@ dialog {
   margin: auto;
   padding: 24px;
   color: var(--foreground);
-  background: var(--background-secondary);
+  background: var(--modal);
   border: 1px solid var(--border);
   border-radius: 7px;
   box-shadow: var(--shadow);
@@ -1054,15 +1160,23 @@ article {
     transform: translateY(18px);
   }
 }
-@keyframes zoom {
+@keyframes quiet {
   from {
-    transform: scale(1.04);
+    opacity: 0;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+@keyframes bob {
+  50% {
+    translate: 0 6px;
   }
 }
 @keyframes strike {
   from {
     opacity: 0;
-    transform: translate(-0.3em, 0.45em) skewX(-16deg) scale(1.3);
+    transform: translate(-0.2em, 0.45em);
   }
 }
 @keyframes wave {
@@ -1097,11 +1211,6 @@ article {
     background-position: 0 0;
   }
 }
-@keyframes drift {
-  to {
-    translate: 0 10%;
-  }
-}
 main > .section:first-child:not(.account) {
   animation: rise 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1124,15 +1233,6 @@ main > .section:first-child:not(.account) {
     }
     .grid3 > :nth-child(3n) {
       animation-range: entry 50px entry 200px;
-    }
-    .photo {
-      animation:
-        zoom 0.95s,
-        drift linear both;
-      animation-timeline: auto, scroll(root);
-      animation-range:
-        normal,
-        0 100vh;
     }
   }
 }
@@ -1195,8 +1295,10 @@ main > .section:first-child:not(.account) {
   }
 }
 @media (max-width: 1100px) {
+  :root {
+    --header: 68px;
+  }
   header {
-    height: 68px;
     gap: 4px;
     padding-inline: var(--pad);
   }
@@ -1224,7 +1326,7 @@ main > .section:first-child:not(.account) {
     flex-direction: column;
     align-items: stretch;
     gap: 0;
-    background: var(--background);
+    background: var(--popover);
     border-left: 1px solid var(--border);
     width: min(400px, 100vw);
     height: calc(100dvh - 68px);
@@ -1294,14 +1396,13 @@ main > .section:first-child:not(.account) {
   .status small {
     max-width: 155px;
   }
-  .copy p {
-    max-width: 40vw;
-  }
-  .copy h1 {
-    font-size: 7vw;
-  }
   .actions .btn {
     font-size: 13px;
+  }
+}
+@media (max-width: 1023px) {
+  .hero h1 {
+    font-size: clamp(64px, 9vw, 84px);
   }
 }
 @media (max-width: 850px) {
@@ -1332,34 +1433,24 @@ main > .section:first-child:not(.account) {
   }
 }
 @media (max-width: 700px) {
-  .hero {
-    display: flex;
-    flex-direction: column;
+  .hero h1 {
+    font-size: clamp(41px, 12.8vw, 60px);
   }
-  .photo {
-    position: relative;
-    width: 100%;
-    height: 69vw;
-    object-position: center top;
-  }
-  .hero:before {
-    background: linear-gradient(transparent 36vw, var(--background) 69vw);
-  }
-  .copy {
-    padding: 0 var(--pad) 32px;
-    margin-top: -13vw;
-  }
-  .copy h1 {
-    font-size: 11.15vw;
-  }
-  .copy p {
-    max-width: none;
-    font-size: 14px;
-    margin: 16px 0 20px;
+  .word {
+    display: block;
   }
   .eyebrow {
-    font-size: 11px;
-    margin-bottom: 12px;
+    gap: 10px;
+    letter-spacing: 0.08em;
+  }
+  /* Blur is costly on phones, so only the header and the strip keep it. */
+  .event,
+  .tile,
+  .board,
+  .podium a,
+  form,
+  details {
+    backdrop-filter: none;
   }
   .actions {
     gap: 8px;
@@ -1438,6 +1529,16 @@ main > .section:first-child:not(.account) {
     justify-content: flex-start;
   }
   footer .brand {
+    width: 100%;
+  }
+}
+@media (max-width: 480px) {
+  .cta {
+    flex-direction: column;
+    gap: 12px;
+    width: min(100%, 320px);
+  }
+  .cta .btn {
     width: 100%;
   }
 }
@@ -1520,7 +1621,7 @@ main > .section:first-child:not(.account) {
   border-radius: 7px;
 }
 .podium a:hover {
-  border-color: var(--primary);
+  border-color: var(--border-hover);
 }
 .podium a:nth-child(2) {
   padding-top: 44px;
@@ -1544,25 +1645,6 @@ main > .section:first-child:not(.account) {
   }
   .podium {
     font-size: 12px;
-  }
-}
-@media (min-width: 701px) and (max-width: 900px) {
-  .photo {
-    object-fit: fill;
-    height: auto;
-    width: 74%;
-    right: -8%;
-    top: 9%;
-    mask-image: linear-gradient(
-      180deg,
-      transparent,
-      #000 8%,
-      #000 85%,
-      transparent
-    );
-  }
-  .hero:before {
-    background: linear-gradient(90deg, var(--background) 35%, transparent 65%);
   }
 }
 .account h1 {
@@ -1591,11 +1673,16 @@ main > .section:first-child:not(.account) {
 }
 /* Dashboards trade the display face for Inter and add a sidebar. */
 .dashboard {
+  --card: var(--panel);
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
   min-height: 72vh;
   padding: 0;
-  background: var(--background-secondary);
+}
+.dashboard :is(form, details),
+.account-tile,
+.account-nav {
+  backdrop-filter: blur(8px);
 }
 .dashboard :is(h1, h2, h3) {
   font-family: var(--text);
@@ -1631,11 +1718,11 @@ main > .section:first-child:not(.account) {
   border-radius: 5px;
 }
 .account-nav a:hover {
-  background: var(--background-secondary);
+  background: var(--stripe);
 }
 .account-nav [aria-current] {
   color: var(--sidebar-primary);
-  background: var(--background-tertiary);
+  background: var(--surface);
   box-shadow: inset 3px 0 var(--sidebar-primary);
 }
 .dashboard-main {
@@ -1692,6 +1779,13 @@ main > .section:first-child:not(.account) {
 .roster details :is(form, details) {
   background: var(--surface-elevated);
 }
+/* Panels inside panels and bare search forms have nothing to blur. */
+.account-tile :is(form, details),
+.roster details :is(form, details),
+.search-field,
+.account-search {
+  backdrop-filter: none;
+}
 .account ul {
   list-style: disc;
   padding-left: 22px;
@@ -1706,4 +1800,13 @@ main > .section:first-child:not(.account) {
 }
 .roster .account-tools form {
   padding: 12px;
+}
+/* Nearly solid surfaces where blur is missing. Reduced transparency is not
+   handled, because Windows PCs with transparency effects off would lose the look. */
+@supports not (backdrop-filter: blur(1px)) {
+  :root {
+    --card: color-mix(in srgb, var(--color-graphite) 92%, transparent);
+    --strip: color-mix(in srgb, var(--color-dark-charcoal) 92%, transparent);
+    --bar: color-mix(in srgb, var(--color-obsidian) 94%, transparent);
+  }
 }
