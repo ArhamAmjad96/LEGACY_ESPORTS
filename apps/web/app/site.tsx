@@ -187,18 +187,6 @@ function Picture({ type = "s", i }: { type?: string; i: number }) {
     />
   );
 }
-// Bubbles that leave the word: left edge, size, seconds per rise, start offset.
-const bubbles = [
-  ["4%", "0.13em", "4.2s", "-1.1s"],
-  ["15%", "0.08em", "3.4s", "-2.6s"],
-  ["27%", "0.17em", "5s", "-3.7s"],
-  ["38%", "0.09em", "3.7s", "-0.4s"],
-  ["50%", "0.14em", "4.6s", "-2.2s"],
-  ["61%", "0.07em", "3.2s", "-1.6s"],
-  ["70%", "0.16em", "5.2s", "-4.5s"],
-  ["82%", "0.1em", "3.9s", "-3s"],
-  ["91%", "0.12em", "4.4s", "-0.7s"],
-];
 function Headline() {
   return (
     <h1>
@@ -206,7 +194,7 @@ function Headline() {
       <span className="line">Organize.</span>{" "}
       <span className="line">
         Build your <span className="sr-only">legacy.</span>
-        <span className="bubbly" aria-hidden>
+        <span className="legacy" aria-hidden>
           {[..."legacy."].map((letter, step) => (
             <span
               className="letter"
@@ -215,17 +203,6 @@ function Headline() {
             >
               {letter}
             </span>
-          ))}
-          {bubbles.map(([left, size, time, delay]) => (
-            <i
-              key={left}
-              style={{
-                left,
-                width: size,
-                animationDuration: time,
-                animationDelay: delay,
-              }}
-            />
           ))}
         </span>
       </span>

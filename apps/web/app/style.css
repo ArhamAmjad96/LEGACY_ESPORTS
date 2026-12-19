@@ -522,93 +522,29 @@ h1 {
   display: block;
   white-space: nowrap;
 }
-.bubbly {
-  position: relative;
-  display: inline-block;
+.legacy {
   color: var(--primary);
 }
-.bubbly i {
-  display: none;
-}
-/* The letters strike in, then repeat a wave and a shine while bubbles drift up
-   inside them. A few bubbles leave the word and pop. */
+/* The letters strike in, then repeat a wave and a shine. */
 @media (prefers-reduced-motion: no-preference) {
   .letter {
-    --film: var(--color-emerald-400);
-    --rim: var(--color-emerald-100);
-    /* Shifts the bubbles letter by letter, so the pattern runs through the word. */
-    --x: calc(var(--step) * -0.4em);
     display: inline-block;
     /* The padding keeps slanted glyph edges inside the clipped background. */
     padding: 0.1em 0.14em;
     margin: -0.1em -0.14em;
     color: transparent;
-    /* Tile widths share no common step, so the bubbles never line up. */
-    background:
-      radial-gradient(
-        circle,
-        var(--film) 0.06em,
-        var(--rim) 0.066em 0.076em,
-        transparent 0.083em
-      ),
-      radial-gradient(
-        circle,
-        var(--film) 0.042em,
-        var(--rim) 0.048em 0.057em,
-        transparent 0.064em
-      ),
-      radial-gradient(
-        circle,
-        var(--film) 0.026em,
-        var(--rim) 0.031em 0.039em,
-        transparent 0.046em
-      ),
-      radial-gradient(circle, var(--rim) 0.017em, transparent 0.024em),
-      radial-gradient(circle, var(--rim) 0.012em, transparent 0.019em),
-      linear-gradient(
+    background: linear-gradient(
         105deg,
         var(--primary) 34%,
         var(--foreground) 50%,
         var(--primary) 66%
-      );
-    background-size:
-      0.89em 1.1em,
-      0.67em 0.9em,
-      0.53em 0.7em,
-      0.41em 0.8em,
-      0.29em 0.6em,
-      300% 100%;
-    /* Each bubble layer moves whole tiles, so the loop has no seam. */
-    background-position:
-      calc(var(--x) + 0.1em) calc(0.3em - 2.2em * var(--fizz)),
-      calc(var(--x) + 0.45em) calc(0.75em - 2.7em * var(--fizz)),
-      calc(var(--x) + 0.2em) calc(0.1em - 2.1em * var(--fizz)),
-      var(--x) calc(0.5em - 1.6em * var(--fizz)),
-      calc(var(--x) + 0.15em) calc(0.25em - 1.8em * var(--fizz)),
-      var(--shine) 0;
+      )
+      100% 0 / 300% 100%;
     background-clip: text;
     animation:
       strike 0.75s var(--ease) calc(0.15s + var(--step) * 60ms) backwards,
       wave 5s ease-in-out calc(1.5s + var(--step) * 55ms) infinite,
-      shine 3.2s ease calc(1.5s + var(--step) * 55ms) infinite,
-      fizz 6s linear infinite;
-  }
-  .bubbly i {
-    position: absolute;
-    z-index: -1;
-    bottom: 55%;
-    display: block;
-    aspect-ratio: 1;
-    border: max(1px, 0.012em) solid var(--color-emerald-300);
-    border-radius: 50%;
-    background:
-      radial-gradient(
-        circle at 32% 30%,
-        var(--color-emerald-50) 12%,
-        transparent 18%
-      ),
-      color-mix(in srgb, var(--primary) 22%, transparent);
-    animation: bubble linear infinite;
+      shine 3.2s ease calc(1.5s + var(--step) * 55ms) infinite;
   }
 }
 p {
@@ -1139,49 +1075,10 @@ article {
     translate: 0 -0.1em;
   }
 }
-/* Registered, so the shine and the bubbles can share one background-position. */
-@property --shine {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 100%;
-}
-@property --fizz {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
 @keyframes shine {
   30%,
   100% {
-    --shine: 0%;
-  }
-}
-@keyframes fizz {
-  to {
-    --fizz: 1;
-  }
-}
-@keyframes bubble {
-  0% {
-    opacity: 0;
-    translate: 0 0;
-    scale: 0.4;
-  }
-  20% {
-    opacity: 0.9;
-  }
-  50% {
-    translate: 0.06em -0.5em;
-  }
-  88% {
-    opacity: 0.9;
-    translate: -0.03em -0.95em;
-    scale: 1;
-  }
-  100% {
-    opacity: 0;
-    translate: -0.03em -1.05em;
-    scale: 1.6;
+    background-position: 0 0;
   }
 }
 @keyframes reveal {
