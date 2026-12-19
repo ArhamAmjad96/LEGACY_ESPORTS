@@ -92,6 +92,20 @@ test("Header search", async ({ page }) => {
   await expect(page.locator(".search-results")).not.toBeVisible();
   await input.press("Enter");
   await expect(page).toHaveURL(/\/squads\/abyss$/);
+  const menu = page.locator("header > nav");
+  await expect(menu.getByText("Players", { exact: true })).toHaveCount(0);
+  await expect(menu.getByText("Rankings", { exact: true })).toHaveCount(0);
+  await input.fill("");
+  await expect(page.locator(".search-row")).toHaveText([
+    "Browse all teams",
+    "Browse all clubs",
+    "Browse all players",
+    "View rankings",
+  ]);
+  await input.fill("rankings");
+  await expect(page.locator(".search-row")).toHaveText(["View rankings"]);
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/rankings$/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Search teams" }).click();
   await input.fill("zain");

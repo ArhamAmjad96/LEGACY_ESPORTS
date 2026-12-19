@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Search, Shield, User, Users } from "lucide-react";
+import { ArrowRight, Medal, Search, Shield, User, Users } from "lucide-react";
 import type { Group } from "./search/route";
 
 const kinds: Record<string, { label: string; Icon: typeof User }> = {
@@ -10,6 +10,25 @@ const kinds: Record<string, { label: string; Icon: typeof User }> = {
   organizations: { label: "Clubs", Icon: Shield },
   players: { label: "Players", Icon: User },
 };
+// Pages the search leads to. Rankings has no records of its own to match.
+const pages = [
+  ...Object.entries(kinds).map(([kind, { label, Icon }]) => ({
+    kind,
+    label,
+    Icon,
+    text: "Browse all " + label.toLowerCase(),
+  })),
+  { kind: "rankings", label: "Rankings", Icon: Medal, text: "View rankings" },
+];
+function PageRow({ kind, Icon, text }: (typeof pages)[number]) {
+  return (
+    <Link className="search-row" href={"/" + kind}>
+      <Icon size={18} />
+      {text}
+      <ArrowRight size={16} />
+    </Link>
+  );
+}
 async function lookup(term: string, signal?: AbortSignal): Promise<Group[]> {
   const response = await fetch("/search?q=" + encodeURIComponent(term), {
     signal,
@@ -46,7 +65,19 @@ export function SiteSearch({
   const input = useRef<HTMLInputElement>(null);
   const term = query.trim();
   const groups = term ? found?.groups : undefined;
-  const count = groups?.reduce((sum, group) => sum + group.items.length, 0);
+  // Typing a page's name, such as "rankings", offers the page itself.
+  const named =
+    term.length < 2
+      ? []
+      : pages.filter(({ kind, label }) =>
+          [kind, label.toLowerCase()].some((name) =>
+            name.startsWith(term.toLowerCase()),
+          ),
+        );
+  const count = groups?.reduce(
+    (sum, group) => sum + group.items.length,
+    named.length,
+  );
 
   useEffect(() => {
     if (!term) return;
@@ -93,7 +124,7 @@ export function SiteSearch({
       <button
         ref={button}
         className="search-open"
-        aria-label="Search teams, clubs and players"
+        aria-label="Search teams, clubs, players and rankings"
         aria-expanded={open}
         onClick={() => {
           if (open) return onClose();
@@ -114,16 +145,20 @@ export function SiteSearch({
                 ? found.groups
                 : await lookup(term).catch(() => null);
             const first = ready?.[0];
-            if (!first) return;
+            if (!first && !named.length) return;
             onClose();
-            router.push("/" + first.kind + "/" + first.items[0].id);
+            router.push(
+              first
+                ? "/" + first.kind + "/" + first.items[0].id
+                : "/" + named[0].kind,
+            );
           }}
         >
           <Search size={17} aria-hidden />
           <input
             ref={input}
             type="search"
-            aria-label="Search teams, clubs and players"
+            aria-label="Search teams, clubs, players and rankings"
             placeholder="Search"
             autoComplete="off"
             maxLength={50}
@@ -144,58 +179,57 @@ export function SiteSearch({
           }}
         >
           {!term ? (
-            Object.entries(kinds).map(([kind, { label, Icon }]) => (
-              <Link key={kind} className="search-row" href={"/" + kind}>
-                <Icon size={18} />
-                Browse all {label.toLowerCase()}
-                <ArrowRight size={16} />
-              </Link>
-            ))
+            pages.map((page) => <PageRow key={page.kind} {...page} />)
           ) : groups === null ? (
             <p>Search is unavailable right now. Try again shortly.</p>
           ) : !groups ? (
             <p>Searching…</p>
-          ) : !groups.length ? (
+          ) : !groups.length && !named.length ? (
             <p>No teams, clubs or players match “{found?.term}”.</p>
           ) : (
-            groups.map(({ kind, items, more }) => {
-              const { label, Icon } = kinds[kind];
-              return (
-                <section key={kind} aria-label={label}>
-                  <div className="search-group">
-                    <b>{label}</b>
-                    {more && (
-                      <Link
-                        href={
-                          "/" + kind + "?q=" + encodeURIComponent(found!.term)
-                        }
-                      >
-                        See all
-                      </Link>
-                    )}
-                  </div>
-                  {items.map((item) => (
-                    <Link
-                      key={item.id}
-                      className="search-row"
-                      href={"/" + kind + "/" + item.id}
-                    >
-                      {item.image ? (
-                        <img src={item.image} alt="" />
-                      ) : (
-                        <span className="search-icon">
-                          <Icon size={18} />
-                        </span>
+            <>
+              {named.map((page) => (
+                <PageRow key={page.kind} {...page} />
+              ))}
+              {groups.map(({ kind, items, more }) => {
+                const { label, Icon } = kinds[kind];
+                return (
+                  <section key={kind} aria-label={label}>
+                    <div className="search-group">
+                      <b>{label}</b>
+                      {more && (
+                        <Link
+                          href={
+                            "/" + kind + "?q=" + encodeURIComponent(found!.term)
+                          }
+                        >
+                          See all
+                        </Link>
                       )}
-                      <span>
-                        <Match name={item.name} term={found!.term} />
-                        {item.note && <small>{item.note}</small>}
-                      </span>
-                    </Link>
-                  ))}
-                </section>
-              );
-            })
+                    </div>
+                    {items.map((item) => (
+                      <Link
+                        key={item.id}
+                        className="search-row"
+                        href={"/" + kind + "/" + item.id}
+                      >
+                        {item.image ? (
+                          <img src={item.image} alt="" />
+                        ) : (
+                          <span className="search-icon">
+                            <Icon size={18} />
+                          </span>
+                        )}
+                        <span>
+                          <Match name={item.name} term={found!.term} />
+                          {item.note && <small>{item.note}</small>}
+                        </span>
+                      </Link>
+                    ))}
+                  </section>
+                );
+              })}
+            </>
           )}
         </div>
       </div>

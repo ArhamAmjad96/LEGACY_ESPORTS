@@ -136,7 +136,7 @@ function Nav({ signedIn }: { signedIn: boolean }) {
           if ((e.target as HTMLElement).closest("a")) set("");
         }}
       >
-        {["", "tournaments", "players", "rankings"].map((k) => (
+        {["", "tournaments"].map((k) => (
           <Link
             key={k}
             className={path.split("/")[1] === k ? "active" : ""}

@@ -9,3 +9,5 @@
 2026-12-20 — Added a header search with live results grouped into teams, clubs and players. Removed the squads section from the homepage and the Squads and Organizations menu links.
 
 2026-12-20 — Replaced the ivory look with the global black, charcoal and emerald theme. Added semantic tokens, upright section headings, dark forms, tables, menus and scrollbars, animated menu closing, a dashboard sidebar and transparent squad crests.
+
+2026-12-20 — Moved Players and Rankings from the menu into the header search, next to teams and clubs.

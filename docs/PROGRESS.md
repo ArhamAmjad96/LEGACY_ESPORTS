@@ -10,4 +10,4 @@ The homepage headline is animated and scrolling is smoothed across the site. Lin
 
 The site uses the approved black, charcoal and emerald theme on public pages, account pages and dashboards. Dashboards have a sidebar. See [Design system](DESIGN_SYSTEM.md). The hero, competitor, merchandise and trophy artwork still shows gold. The theme was built from the written palette because the reference image had not arrived, so compare the two once it does.
 
-The header search covers squads, organizations and players with live results. It reads the demo records, or Supabase once configured.
+The header search covers squads, organizations and players with live results, and links to the rankings. It reads the demo records, or Supabase once configured.
