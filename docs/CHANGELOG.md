@@ -11,3 +11,5 @@
 2026-12-20 — Replaced the ivory look with the global black, charcoal and emerald theme. Added semantic tokens, upright section headings, dark forms, tables, menus and scrollbars, animated menu closing, a dashboard sidebar and transparent squad crests.
 
 2026-12-20 — Moved Players and Rankings from the menu into the header search, next to teams and clubs.
+
+2026-12-20 — Made the hero headline static white and gave the word Legacy an emerald bubble effect in place of the letter animation.

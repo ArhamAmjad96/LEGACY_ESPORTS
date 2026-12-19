@@ -6,7 +6,7 @@ The player and squad dashboards use persistent records. Organizer, tournament, r
 
 The local PostgreSQL migration and access checks pass. Live Supabase setup and email verification await a development project. See [Supabase setup](SUPABASE_SETUP.md).
 
-The homepage headline is animated and scrolling is smoothed across the site. Lint, type check, production build, browser test and database checks pass. See [Motion system](MOTION_SYSTEM.md).
+The homepage headline has a bubble effect on the word Legacy, and scrolling is smoothed across the site. Lint, type check, production build, browser test and database checks pass. See [Motion system](MOTION_SYSTEM.md).
 
 The site uses the approved black, charcoal and emerald theme on public pages, account pages and dashboards. Dashboards have a sidebar. See [Design system](DESIGN_SYSTEM.md). The hero, competitor, merchandise and trophy artwork still shows gold. The theme was built from the written palette because the reference image had not arrived, so compare the two once it does.
 

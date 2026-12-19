@@ -24,6 +24,8 @@ test("MLBB preview", async ({ page }) => {
   await expect(page.locator(".duel")).toContainText("Lionheart");
   await page.getByLabel("Toggle navigation").click();
   await page.locator("nav").getByText("Tournaments", { exact: true }).click();
+  // The homepage has the same filters, so wait until it is gone.
+  await expect(page).toHaveURL(/\/tournaments$/);
   await page.getByRole("button", { name: "Registration Open" }).click();
   await expect(page.locator(".event")).toHaveCount(3);
   await page.locator(".event").first().click();

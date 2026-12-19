@@ -2,7 +2,7 @@
 
 Lenis runs on fine pointers with normal motion preferences. Mobile uses native scrolling. HTML anchors retain their targets. CSS controls the hero, drawer, sticky header, hover feedback and scroll reveals. Check reduced motion and keyboard behavior when changing transitions.
 
-The hero headline splits into letters that strike in, then repeat an emerald wave and a soft shine on the last line. It has no glow. Each letter's --step sets its delay. Screen readers get the plain sentence from a hidden copy.
+The hero headline is static white except for the word Legacy, which is emerald with a bubble effect. Small bubbles drift up inside its letters, and a few leave the word, rise and pop. It has no glow. With reduced motion the word is plain emerald and the bubbles are hidden.
 
 Menus, the mobile drawer and search results stay in the page and switch visibility, so closing animates as well as opening. Shared timings are --fast (200ms) for color changes and --medium (240ms) for menus, tabs and underlines, with the --ease curve.
 

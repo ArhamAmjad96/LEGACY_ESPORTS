@@ -1,14 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import {
-  Fragment,
-  useState,
-  useEffect,
-  useRef,
-  createContext,
-  useContext,
-} from "react";
+import { useState, useEffect, useRef, createContext, useContext } from "react";
 import {
   ArrowUpRight,
   ArrowRight,
@@ -194,41 +187,41 @@ function Picture({ type = "s", i }: { type?: string; i: number }) {
     />
   );
 }
-// Each letter's step drives its animation delay, so effects cross the rows diagonally.
-const headline = ["Compete.", "Organize.", "Build your legacy."].map(
-  (text, row) => {
-    let step = row * 4;
-    return text
-      .split(" ")
-      .map((word) => [...word].map((letter) => ({ letter, step: step++ })));
-  },
-);
+// Bubbles that leave the word: left edge, size, seconds per rise, start offset.
+const bubbles = [
+  ["4%", "0.13em", "4.2s", "-1.1s"],
+  ["15%", "0.08em", "3.4s", "-2.6s"],
+  ["27%", "0.17em", "5s", "-3.7s"],
+  ["38%", "0.09em", "3.7s", "-0.4s"],
+  ["50%", "0.14em", "4.6s", "-2.2s"],
+  ["61%", "0.07em", "3.2s", "-1.6s"],
+  ["70%", "0.16em", "5.2s", "-4.5s"],
+  ["82%", "0.1em", "3.9s", "-3s"],
+  ["91%", "0.12em", "4.4s", "-0.7s"],
+];
 function Headline() {
   return (
     <h1>
-      <span className="sr-only">Compete. Organize. Build your legacy.</span>
-      {headline.map((words, row) => (
-        <span
-          className={row === 2 ? "line accent" : "line"}
-          key={row}
-          aria-hidden
-        >
-          {words.map((letters, w) => (
-            <Fragment key={w}>
-              {w > 0 && " "}
-              {letters.map(({ letter, step }) => (
-                <span
-                  className="letter"
-                  key={step}
-                  style={{ "--step": step } as React.CSSProperties}
-                >
-                  {letter}
-                </span>
-              ))}
-            </Fragment>
+      <span className="line">Compete.</span>{" "}
+      <span className="line">Organize.</span>{" "}
+      <span className="line">
+        Build your{" "}
+        <span className="bubbly">
+          legacy.
+          {bubbles.map(([left, size, time, delay]) => (
+            <i
+              key={left}
+              aria-hidden
+              style={{
+                left,
+                width: size,
+                animationDuration: time,
+                animationDelay: delay,
+              }}
+            />
           ))}
         </span>
-      ))}
+      </span>
     </h1>
   );
 }
