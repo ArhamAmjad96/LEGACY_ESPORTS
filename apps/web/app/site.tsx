@@ -205,13 +205,20 @@ function Headline() {
       <span className="line">Compete.</span>{" "}
       <span className="line">Organize.</span>{" "}
       <span className="line">
-        Build your{" "}
-        <span className="bubbly">
-          legacy.
+        Build your <span className="sr-only">legacy.</span>
+        <span className="bubbly" aria-hidden>
+          {[..."legacy."].map((letter, step) => (
+            <span
+              className="letter"
+              key={step}
+              style={{ "--step": step } as React.CSSProperties}
+            >
+              {letter}
+            </span>
+          ))}
           {bubbles.map(([left, size, time, delay]) => (
             <i
               key={left}
-              aria-hidden
               style={{
                 left,
                 width: size,

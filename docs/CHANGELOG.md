@@ -12,4 +12,4 @@
 
 2026-12-20 — Moved Players and Rankings from the menu into the header search, next to teams and clubs.
 
-2026-12-20 — Made the hero headline static white and gave the word Legacy an emerald bubble effect in place of the letter animation.
+2026-12-20 — Made the hero headline static white and kept the letter animation on the word Legacy only, now in emerald with bubbles.
