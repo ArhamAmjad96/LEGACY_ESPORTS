@@ -12,4 +12,6 @@ The site uses the approved black, charcoal and emerald theme on public pages, ac
 
 The web app is set up for shadcn components through apps/web/components.json and the @/ import alias. Dashboard panels were restyled without a live account, so check them once Supabase is set up.
 
+The person deploys the web app on Vercel from master with Root Directory apps/web. apps/web/vercel.json sets the framework to Next.js, which overrides the dashboard preset. Without it Vercel looked for a server file and failed with "No entrypoint found". The NestJS API is not part of that deployment.
+
 The header search covers squads, organizations and players with live results, and links to the rankings. It reads the demo records, or Supabase once configured.

@@ -15,3 +15,5 @@
 2026-12-20 — Made the hero headline static white and kept the letter animation on the word Legacy only, in emerald.
 
 2026-12-20 — Added one animated GhostFibers background behind the whole site. Centered the homepage hero, removed its photo and dot pattern, and made the second headline line emerald. Made sections transparent and the header, cards, forms, menus and footer see-through.
+
+2026-12-20 — Added apps/web/vercel.json so Vercel builds the web app as Next.js.
