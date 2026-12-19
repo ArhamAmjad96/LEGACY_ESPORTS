@@ -1,18 +1,46 @@
 # DESIGN SYSTEM
 
-Warm Ivory #F4F1E9, Graphite Black #222224 and Emerald Green #50C878 guide the 45/40/15 balance. Tailwind tokens live in the @theme block of apps/web/app/style.css. --paper, --ink and --accent name their roles.
+Black, Charcoal Grey and Emerald Green are the approved global colors. Aim for about 45% black, 35% charcoal grey, 15% emerald and 5% white. The palette lives in the @theme block of apps/web/app/style.css and the semantic tokens in its :root block. Change a color there and the whole site follows. Components use the semantic tokens only.
 
-| Token | Value | Use |
+## Surfaces
+
+| Token | Color | Use |
 | --- | --- | --- |
-| emerald-50, 100 | #F0FAF3, #DEF4E5 | Faint tints |
-| emerald-200 | #C0E8CD | Highlighted panels such as first place |
-| emerald-300 | #97D9AD | Button hover, selected match, accent text and link hover on graphite |
-| emerald-400 | #70CF90 | Headline highlight |
-| emerald, emerald-500 | #50C878 | Primary buttons, logo, active navigation, accent bars, borders and icons |
-| emerald-600 | #2F9652 | Icons or thin marks on ivory that need 3:1 contrast |
-| emerald-700 | #1F6F3B | Text and link hover on ivory |
-| emerald-800, 900, 950 | #1A5630, #14321F, #0C1F13 | Deep shades |
+| --background | #111113 | Page, header, footer, dashboard sidebar |
+| --background-secondary | #222224 | Alternate sections, dashboard main area, table headers, dialogs |
+| --background-tertiary | #2D2D30 | Alternate sections, every second table row |
+| --card, --surface | #363638 | Cards, panels and forms |
+| --surface-elevated | #414143 | First place, hovered rows, panels inside cards |
+| --popover | #2D2D30 | Dropdowns and search results |
+| --input | #222224 | Form fields |
+| --border | #48484D | Card, section and row separators |
 
-Emerald buttons use graphite text at 7.5:1 contrast. Emerald #50C878 is too light for text on ivory, so use emerald-700 there. Keep green to accents. Avoid neon effects, glows and large green areas. New loading indicators and charts use these same tokens. Red stays reserved for live status and blue for the keyboard focus ring.
+Give a Section the tone "secondary" or "tertiary" to separate it from its neighbours.
 
-Use Barlow Condensed for competitive headings and Inter for controls. Keep mobile photo framing independent of desktop.
+## Text and accents
+
+| Token | Color | Use |
+| --- | --- | --- |
+| --foreground | #F5F5F5 | Headings and main text |
+| --foreground-secondary | #B8B8BC | Descriptions and small print |
+| --muted-foreground | #A1A1AA | Placeholders and quiet icons. Not on --surface-elevated |
+| --primary, --accent, --ring | #50C878 | Primary buttons, active states, links, focus |
+| --primary-hover | #73D899 | Hovered buttons and links |
+| --primary-foreground | #111113 | Text on emerald |
+| --destructive, --warning, --info, --success, --live | Red, amber, blue, light emerald, live red | Status only, never branding |
+
+--input-border is lighter than --border because #48484D alone is too faint to outline a field. All text pairs meet 4.5:1, or 3:1 for large type.
+
+Tailwind utilities such as bg-card, text-muted-foreground and border-border map to the same tokens.
+
+## Type
+
+- Promotional headings, the wordmark and the live score use Barlow Condensed ExtraBold Italic.
+- Section headings, tournament titles and squad names use upright Barlow Condensed Bold in capitals.
+- Body, navigation, forms, tables and everything inside dashboards use Inter.
+
+## Components
+
+.btn is the primary button and .btn.outline the secondary one. .event and .tile are cards, .filters holds filter buttons or underlined tabs, and .board is the ranking list. Plain table, dialog, progress and form elements are already themed, and .skeleton is the loading placeholder. Red stays reserved for errors and live status.
+
+Squad crests come from public/crests, which are the s0–15 images with the white background removed. Keep mobile photo framing independent of desktop.

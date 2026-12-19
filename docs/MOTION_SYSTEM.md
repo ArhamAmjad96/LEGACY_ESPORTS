@@ -4,4 +4,6 @@ Lenis runs on fine pointers with normal motion preferences. Mobile uses native s
 
 The hero headline splits into letters that strike in, then repeat an emerald wave and a soft shine on the last line. It has no glow. Each letter's --step sets its delay. Screen readers get the plain sentence from a hidden copy.
 
+Menus, the mobile drawer and search results stay in the page and switch visibility, so closing animates as well as opening. Shared timings are --fast (200ms) for color changes and --medium (240ms) for menus, tabs and underlines, with the --ease curve.
+
 Headings, cards and rows reveal through CSS view timelines, and the hero photo drifts on a scroll timeline. Browsers without scroll timelines show the content without these effects. Scroll effects animate translate so hover states keep transform. Keep reveal ranges at 200px or less so content near the page end always finishes. The motion package is installed but no longer used.

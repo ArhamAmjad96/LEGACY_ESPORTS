@@ -8,4 +8,6 @@ The local PostgreSQL migration and access checks pass. Live Supabase setup and e
 
 The homepage headline is animated and scrolling is smoothed across the site. Lint, type check, production build, browser test and database checks pass. See [Motion system](MOTION_SYSTEM.md).
 
-The site uses the approved ivory, graphite and emerald palette. See [Design system](DESIGN_SYSTEM.md). The hero, competitor, merchandise and trophy artwork still shows the previous accent color. Badge names on the Achievements page are ivory on a near-white card and need a readable color.
+The site uses the approved black, charcoal and emerald theme on public pages, account pages and dashboards. Dashboards have a sidebar. See [Design system](DESIGN_SYSTEM.md). The hero, competitor, merchandise and trophy artwork still shows gold. The theme was built from the written palette because the reference image had not arrived, so compare the two once it does.
+
+The header search covers squads, organizations and players with live results. It reads the demo records, or Supabase once configured.
