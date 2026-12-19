@@ -13,3 +13,5 @@
 2026-12-20 — Moved Players and Rankings from the menu into the header search, next to teams and clubs.
 
 2026-12-20 — Made the hero headline static white and kept the letter animation on the word Legacy only, in emerald.
+
+2026-12-20 — Added one animated GhostFibers background behind the whole site. Centered the homepage hero, removed its photo and dot pattern, and made the second headline line emerald. Made sections transparent and the header, cards, forms, menus and footer see-through.

@@ -1,11 +1,23 @@
 # MOTION SYSTEM
 
-Lenis runs on fine pointers with normal motion preferences. Mobile uses native scrolling. HTML anchors retain their targets. CSS controls the hero, drawer, sticky header, hover feedback and scroll reveals. Check reduced motion and keyboard behavior when changing transitions.
+Lenis runs on fine pointers with normal motion preferences. Mobile uses native scrolling. HTML anchors retain their targets. CSS controls the drawer, sticky header, hover feedback and scroll reveals. Check reduced motion and keyboard behavior when changing transitions.
 
-The hero headline is static white except for the word Legacy, which is emerald. Its letters strike in, then repeat a wave and a white shine. It has no glow. Each letter's --step sets its delay. Screen readers get the plain word from a hidden copy. With reduced motion the word is plain emerald.
+The hero enters once per page load with Motion for React, on cubic-bezier(0.22, 1, 0.36, 1). The small line starts at 150ms, "Compete. Organize." slides up from behind a mask at 300ms, "Build your" follows at 450ms, the description at 600ms, the buttons at 750 and 830ms and the scroll arrow at 900ms. Scrolling back does not replay it. The code is in apps/web/app/hero.tsx.
+
+"Build your legacy." is emerald. The letters of Legacy fly in from 500ms, then repeat a wave and a white shine. It has no glow. Each letter's --step sets its delay. Screen readers get the plain word from a hidden copy. With reduced motion the word is plain emerald.
 
 Menus, the mobile drawer and search results stay in the page and switch visibility, so closing animates as well as opening. Shared timings are --fast (200ms) for color changes and --medium (240ms) for menus, tabs and underlines, with the --ease curve.
 
-Headings, cards and rows reveal through CSS view timelines, and the hero photo drifts on a scroll timeline. Browsers without scroll timelines show the content without these effects. Scroll effects animate translate so hover states keep transform. Keep reveal ranges at 200px or less so content near the page end always finishes. The motion package is installed but no longer used.
+Headings, cards and rows reveal through CSS view timelines, and the veil over the background fades in on a scroll timeline. Browsers without scroll timelines show the content without these effects. Scroll effects animate translate so hover states keep transform. Keep reveal ranges at 200px or less so content near the page end always finishes.
 
-apps/web/components/GhostFibers.tsx is an animated WebGL background from React Bits, installed with shadcn and not used on any page yet. It needs no extra packages. Its defaults are purple with a glow, so always pass emerald colors and set glow, sparkle and particles to 0. Colors must be resolved values, because the canvas cannot read CSS variables. With reduced motion it draws one still frame. It also pauses off screen.
+## Animated background
+
+apps/web/components/GhostFibers.tsx is the official React Bits component, installed with shadcn. GlobalGhostFibers in components/effects holds the approved settings and is mounted once in the root layout, so it keeps running between pages. It listens on the window, which lets the canvas ignore clicks.
+
+- Phones, touch devices and windows under 768px use 2 layers, 30 threads, less dust and no pointer effects.
+- The pixel ratio is capped at 1.5. The canvas runs 5% past each edge to soften the component's own dark border.
+- Four seconds in, it times up to 60 frames. Slower than about 42 fps switches to the phone level of detail at a pixel ratio of 1. If that still runs under 20 fps, it stops on a still frame.
+- It pauses in hidden tabs and draws one still frame with reduced motion. Without WebGL 2 a soft emerald gradient takes its place. After a graphics driver reset it starts again on a new canvas.
+- Colors must be resolved values, because the canvas cannot read CSS variables. They repeat emerald 500, 200 and 700.
+
+GhostFibers.tsx carries three edits marked "Local change". Pulses skip the header, forms, menus and dialogs, a still background ignores the pointer, and a changed pixel ratio applies at once. Put them back if the component is ever reinstalled.

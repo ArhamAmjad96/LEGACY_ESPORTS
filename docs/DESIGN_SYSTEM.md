@@ -6,16 +6,24 @@ Black, Charcoal Grey and Emerald Green are the approved global colors. Aim for a
 
 | Token | Color | Use |
 | --- | --- | --- |
-| --background | #111113 | Page, header, footer, dashboard sidebar |
-| --background-secondary | #222224 | Alternate sections, dashboard main area, table headers, dialogs |
-| --background-tertiary | #2D2D30 | Alternate sections, every second table row |
-| --card, --surface | #363638 | Cards, panels and forms |
-| --surface-elevated | #414143 | First place, hovered rows, panels inside cards |
-| --popover | #2D2D30 | Dropdowns and search results |
-| --input | #222224 | Form fields |
-| --border | #48484D | Card, section and row separators |
+| --background | #111113 | Base color under the animated background |
+| --bar-top, --bar | #111113 at 45% and 82% | Header at the top of the page, then header after scrolling and footer |
+| --card | #222224 at 78% | Cards, rankings, public forms |
+| --panel, --sidebar | #222224 at 88% | Dashboard panels and sidebar |
+| --strip | #2D2D30 at 78% | Live match strip |
+| --surface | #363638 at 80% | Filter buttons and other controls |
+| --surface-elevated | #414143 at 88% | First place, hovered rows, panels inside cards |
+| --popover | rgb(29 29 32) at 95% | Dropdowns, search results, mobile drawer |
+| --modal | #222224 at 96% | Dialogs |
+| --input | #111113 at 85% | Form fields |
+| --stripe | White at 3.5% | Every second row, table headers |
+| --border, --border-hover | White at 8%, emerald at 40% | Separators and card outlines, hovered cards |
 
-Give a Section the tone "secondary" or "tertiary" to separate it from its neighbours.
+The animated background shows between and behind these surfaces, so page wrappers and sections have no background of their own. A thin divider separates neighbouring sections.
+
+Blur is 16px on the scrolled header, 12px on the live strip, 10px on cards and 8px on dashboard panels. Phones keep it on the header and strip only. Panels inside panels have none. Browsers without blur get nearly solid surfaces. Windows PCs with transparency effects turned off still get the see-through look, because the site does not follow that setting.
+
+Text placed straight on the background keeps at least 4.5:1 against 99.9% of the pixels behind it. Single bright dots can fall below that. A #111113 veil at 35% quiets the fibers behind page content. In the hero it starts at 0 and fades in with scrolling, and a soft radial shade sits behind the text.
 
 ## Text and accents
 
@@ -35,6 +43,7 @@ Tailwind utilities such as bg-card, text-muted-foreground and border-border map 
 
 ## Type
 
+- The hero headline is 90 to 120px on desktop, 64 to 84px on tablets and 41 to 60px on phones. It breaks into three lines at 700px and below.
 - Promotional headings, the wordmark and the live score use Barlow Condensed ExtraBold Italic.
 - Section headings, tournament titles and squad names use upright Barlow Condensed Bold in capitals.
 - Body, navigation, forms, tables and everything inside dashboards use Inter.
@@ -43,4 +52,4 @@ Tailwind utilities such as bg-card, text-muted-foreground and border-border map 
 
 .btn is the primary button and .btn.outline the secondary one. .event and .tile are cards, .filters holds filter buttons or underlined tabs, and .board is the ranking list. Plain table, dialog, progress and form elements are already themed, and .skeleton is the loading placeholder. Red stays reserved for errors and live status.
 
-Squad crests come from public/crests, which are the s0–15 images with the white background removed. Keep mobile photo framing independent of desktop.
+Squad crests come from public/crests, which are the s0–15 images with the white background removed. The hero has no photo. hero.webp stays in public but is not shown.

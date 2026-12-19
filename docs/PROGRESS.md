@@ -6,10 +6,10 @@ The player and squad dashboards use persistent records. Organizer, tournament, r
 
 The local PostgreSQL migration and access checks pass. Live Supabase setup and email verification await a development project. See [Supabase setup](SUPABASE_SETUP.md).
 
-The homepage headline animates the word Legacy with a wave and a shine, and scrolling is smoothed across the site. Lint, type check, production build, browser test and database checks pass. See [Motion system](MOTION_SYSTEM.md).
+One animated GhostFibers background runs behind every page, and page sections and surfaces are see-through. The homepage hero is centered, has no photo and enters in steps. Scrolling is smoothed across the site. Lint, type check, production build, browser test and database checks pass. See [Motion system](MOTION_SYSTEM.md).
 
-The site uses the approved black, charcoal and emerald theme on public pages, account pages and dashboards. Dashboards have a sidebar. See [Design system](DESIGN_SYSTEM.md). The hero, competitor, merchandise and trophy artwork still shows gold. The theme was built from the written palette because the reference image had not arrived, so compare the two once it does.
+The site uses the approved black, charcoal and emerald theme on public pages, account pages and dashboards. Dashboards have a sidebar. See [Design system](DESIGN_SYSTEM.md). The competitor, merchandise and trophy artwork still shows gold. The theme was built from the written palette because the reference image had not arrived, so compare the two once it does.
 
-The web app is set up for shadcn components through apps/web/components.json and the @/ import alias. The Ghost Fibers background is installed but not placed on a page yet. See [Motion system](MOTION_SYSTEM.md).
+The web app is set up for shadcn components through apps/web/components.json and the @/ import alias. Dashboard panels were restyled without a live account, so check them once Supabase is set up.
 
 The header search covers squads, organizations and players with live results, and links to the rankings. It reads the demo records, or Supabase once configured.

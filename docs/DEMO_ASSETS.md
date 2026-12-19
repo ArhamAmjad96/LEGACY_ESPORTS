@@ -2,7 +2,7 @@
 
 All 58 base WebP files are development illustrations generated with OpenAI ImageGen for this project and optimized with Sharp. The uploaded reference is not distributed. No game licensing or endorsement is implied. Replace visible third-party marks before commercial use.
 
-- hero.webp shows three fictional competitors.
+- hero.webp shows three fictional competitors. It is kept but no longer shown.
 - crests/0–15 are s0–15 with the white background removed. The site shows these on its dark surfaces.
 - s0–15 represent squads and p0–24 fictional portraits. Other players use squad crests.
 - b0–9 follow tournament array order. b10–15 cover arena, apparel, competition, crowd, map and objective.
