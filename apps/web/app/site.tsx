@@ -197,7 +197,7 @@ function Headline() {
       <span className="sr-only">Compete. Organize. Build your legacy.</span>
       {headline.map((words, row) => (
         <span
-          className={row === 2 ? "line gold" : "line"}
+          className={row === 2 ? "line accent" : "line"}
           key={row}
           aria-hidden
         >

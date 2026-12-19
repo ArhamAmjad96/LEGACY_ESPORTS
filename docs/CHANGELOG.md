@@ -3,3 +3,5 @@
 2026-12-19 — Created the monorepo and MLBB-only public preview. Added generated assets, isolated fixture data, interactive navigation and tournament views, NestJS health endpoint, Playwright checks and design screenshots.
 
 2026-12-19 — Animated the hero headline and rebuilt scroll reveals on CSS scroll timelines. Softened wheel scrolling and removed the 14px page shift when the header shrinks.
+
+2026-12-20 — Replaced the previous accent color with Emerald Green #50C878 and a matching scale across tokens, components and animations. Switched button text to graphite, removed the headline glow and made livestream card titles readable on hover.

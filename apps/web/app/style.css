@@ -2,7 +2,7 @@
 @theme {
   --color-ivory: #f4f1e9;
   --color-graphite: #222224;
-  --color-gold: #b8955d;
+  --color-emerald: #50c878;
   --color-ivory-50: #fcfbf8;
   --color-ivory-200: #eae5d9;
   --color-ivory-300: #dcd5c5;
@@ -12,19 +12,22 @@
   --color-graphite-700: #2d2d30;
   --color-graphite-600: #3b3b40;
   --color-graphite-500: #57575e;
-  --color-gold-100: #f2e9d9;
-  --color-gold-200: #e5d5b8;
-  --color-gold-300: #d5ba8a;
-  --color-gold-400: #c6a46b;
-  --color-gold-600: #997842;
-  --color-gold-700: #795d32;
-  --color-gold-800: #624b2c;
-  --color-gold-900: #382c1f;
+  --color-emerald-50: #f0faf3;
+  --color-emerald-100: #def4e5;
+  --color-emerald-200: #c0e8cd;
+  --color-emerald-300: #97d9ad;
+  --color-emerald-400: #70cf90;
+  --color-emerald-500: #50c878;
+  --color-emerald-600: #2f9652;
+  --color-emerald-700: #1f6f3b;
+  --color-emerald-800: #1a5630;
+  --color-emerald-900: #14321f;
+  --color-emerald-950: #0c1f13;
 }
 :root {
   --paper: var(--color-ivory);
   --ink: var(--color-graphite);
-  --gold: var(--color-gold);
+  --accent: var(--color-emerald);
   --pad: max(6vw, (100vw - 1480px)/2);
   --face: "Barlow Condensed", sans-serif;
 }
@@ -50,7 +53,7 @@ img {
 }
 a:hover,
 button:hover {
-  color: var(--color-gold-700);
+  color: var(--color-emerald-700);
 }
 :focus-visible {
   outline: 3px solid #3284db;
@@ -116,7 +119,7 @@ h3,
   font-size: clamp(22px, 2vw, 34px);
 }
 .brand svg {
-  color: var(--gold);
+  color: var(--accent);
   width: 1.65em;
 }
 nav {
@@ -132,7 +135,7 @@ nav > a:not(.btn),
 nav > a:not(.btn):after {
   content: "";
   height: 3px;
-  background: var(--gold);
+  background: var(--accent);
   position: absolute;
   bottom: -10px;
   left: 0;
@@ -164,8 +167,8 @@ aside a {
   display: none;
 }
 .btn {
-  background: var(--gold);
-  color: #101011;
+  background: var(--accent);
+  color: var(--ink);
   font-weight: 700;
   justify-content: center;
   padding: 0 23px;
@@ -176,8 +179,8 @@ aside a {
 }
 .btn:hover,
 .btn[aria-pressed="true"] {
-  background: var(--color-gold-300);
-  color: #111;
+  background: var(--color-emerald-300);
+  color: var(--ink);
   transform: translateY(-2px);
 }
 .host {
@@ -190,7 +193,7 @@ aside a {
 .outline {
   background: #18181a66;
   color: white;
-  border: 1px solid var(--gold);
+  border: 1px solid var(--accent);
 }
 .hero {
   isolation: isolate;
@@ -223,7 +226,8 @@ aside a {
   z-index: -2;
 }
 .hero:after {
-  background: radial-gradient(#bd975c 1.35px, transparent 1.6px) 0 0/9px 9px;
+  background: radial-gradient(var(--accent) 1.35px, transparent 1.6px) 0 0/9px
+    9px;
   mask-image:
     radial-gradient(ellipse 17% 40% at -4% 0%, black, transparent),
     radial-gradient(ellipse 12% 30% at 0% 100%, #0009, transparent);
@@ -237,7 +241,7 @@ aside a {
   gap: 14px;
   text-transform: uppercase;
   font-weight: 700;
-  color: #dbc092;
+  color: var(--color-emerald-300);
   letter-spacing: 0.14em;
   font-size: clamp(12px, 1vw, 18px);
   margin-bottom: 20px;
@@ -247,7 +251,7 @@ aside a {
   content: "";
   width: 36px;
   height: 3px;
-  background: var(--gold);
+  background: var(--accent);
   transform: skew(-20deg);
 }
 h1 {
@@ -275,28 +279,20 @@ h1 {
     calc(1.5s + var(--step) * 55ms);
 }
 /* The padding keeps slanted glyph edges inside each clipped background. */
-.gold .letter {
+.accent .letter {
   padding: 0.1em 0.14em;
   margin: -0.1em -0.14em;
   color: transparent;
   background: linear-gradient(
       105deg,
-      var(--color-gold-400) 34%,
+      var(--color-emerald-400) 34%,
       var(--color-ivory-50) 50%,
-      var(--color-gold-400) 66%
+      var(--color-emerald-400) 66%
     )
     100% 0 / 300% 100%;
   background-clip: text;
   animation-name: strike, wave, shine;
   animation-duration: 0.75s, 5s, 3.2s;
-}
-.gold:before {
-  content: "";
-  position: absolute;
-  inset: -25% 20% -25% -6%;
-  z-index: -1;
-  background: radial-gradient(closest-side, #b8955d59, transparent);
-  animation: glow 3.5s ease-in-out infinite alternate;
 }
 p {
   margin: 18px 0 24px;
@@ -362,8 +358,8 @@ p {
   padding: 7px;
 }
 .arrows button:hover {
-  background: var(--gold);
-  color: #111;
+  background: var(--accent);
+  color: var(--ink);
 }
 .demo {
   position: fixed;
@@ -389,9 +385,9 @@ footer,
   color: var(--paper);
   background: var(--ink);
 }
-.dark a:not(.btn):hover,
+.dark a:not(.btn, .tile):hover,
 footer a:hover {
-  color: var(--color-gold-300);
+  color: var(--color-emerald-300);
 }
 .heading {
   justify-content: space-between;
@@ -473,7 +469,7 @@ h3 {
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 600;
-  border-left: 3px solid var(--gold);
+  border-left: 3px solid var(--accent);
 }
 .b {
   width: 100%;
@@ -526,7 +522,7 @@ h3 {
   margin-top: 16px;
 }
 .badge svg {
-  color: var(--gold);
+  color: var(--accent);
   margin: 18px;
 }
 .profile {
@@ -555,7 +551,7 @@ h3 {
 }
 .board small {
   margin-left: auto;
-  color: #795d32;
+  color: var(--color-emerald-700);
 }
 .board b {
   min-width: 3em;
@@ -639,18 +635,13 @@ article {
     color: inherit;
   }
   7% {
-    color: var(--color-gold-300);
+    color: var(--color-emerald-300);
   }
 }
 @keyframes shine {
   30%,
   100% {
     background-position: 0 0;
-  }
-}
-@keyframes glow {
-  from {
-    opacity: 0.25;
   }
 }
 @keyframes reveal {
@@ -759,7 +750,7 @@ main > .section:first-child:not(.account) {
     display: none;
   }
   nav .active {
-    color: #795d32;
+    color: var(--color-emerald-700);
   }
   .group button {
     width: 100%;
@@ -976,8 +967,8 @@ main > .section:first-child:not(.account) {
   width: 22px;
   height: calc(50% + 11px);
   top: 50%;
-  border-top: 2px solid var(--gold);
-  border-right: 2px solid var(--gold);
+  border-top: 2px solid var(--accent);
+  border-right: 2px solid var(--accent);
 }
 .tree button:nth-child(2):after {
   top: auto;
@@ -989,12 +980,12 @@ main > .section:first-child:not(.account) {
   width: 22px;
   position: absolute;
   right: 100%;
-  border-top: 2px solid var(--gold);
+  border-top: 2px solid var(--accent);
 }
 .bracket .btn[aria-pressed="true"],
 .bracket .btn:hover {
   color: var(--ink);
-  background: var(--color-gold-300);
+  background: var(--color-emerald-300);
   transform: none;
 }
 .podium {
@@ -1012,8 +1003,8 @@ main > .section:first-child:not(.account) {
 }
 .podium a:nth-child(2) {
   padding-top: 44px;
-  background: var(--color-gold-200);
-  border-top: 4px solid var(--gold);
+  background: var(--color-emerald-200);
+  border-top: 4px solid var(--accent);
 }
 .podium img {
   margin: 10px auto;

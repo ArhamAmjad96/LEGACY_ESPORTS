@@ -2,6 +2,6 @@
 
 Lenis runs on fine pointers with normal motion preferences. Mobile uses native scrolling. HTML anchors retain their targets. CSS controls the hero, drawer, sticky header, hover feedback and scroll reveals. Check reduced motion and keyboard behavior when changing transitions.
 
-The hero headline splits into letters that strike in, then repeat a gold wave and a metallic shine on the last line. Each letter's --step sets its delay. Screen readers get the plain sentence from a hidden copy.
+The hero headline splits into letters that strike in, then repeat an emerald wave and a soft shine on the last line. It has no glow. Each letter's --step sets its delay. Screen readers get the plain sentence from a hidden copy.
 
 Headings, cards and rows reveal through CSS view timelines, and the hero photo drifts on a scroll timeline. Browsers without scroll timelines show the content without these effects. Scroll effects animate translate so hover states keep transform. Keep reveal ranges at 200px or less so content near the page end always finishes. The motion package is installed but no longer used.
