@@ -49,7 +49,6 @@ test("MLBB preview", async ({ page }) => {
     "merchandise",
     "contact",
     "login",
-    "register",
     "host",
     "organizations",
     "games",
@@ -97,6 +96,7 @@ test("Header search", async ({ page }) => {
   const menu = page.locator("header > nav");
   await expect(menu.getByText("Players", { exact: true })).toHaveCount(0);
   await expect(menu.getByText("Rankings", { exact: true })).toHaveCount(0);
+  await expect(menu.getByText("Sign In", { exact: true })).toHaveCount(0);
   await input.fill("");
   await expect(page.locator(".search-row")).toHaveText([
     "Browse all teams",
@@ -113,4 +113,38 @@ test("Header search", async ({ page }) => {
   await input.fill("zain");
   await page.locator(".search-row").first().click();
   await expect(page).toHaveURL(/\/players\/zain$/);
+});
+test("Private 3-role staff login portal", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/login");
+  await expect(
+    page.getByRole("tab", { name: "Super Admin", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Admin", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("tab", { name: "Organizer", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create account" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("tab", { name: "Super Admin", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?role=super_admin$/);
+  await expect(
+    page.getByRole("button", { name: "Super Admin sign in", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Admin", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?role=admin$/);
+  await expect(
+    page.getByRole("button", { name: "Admin sign in", exact: true }),
+  ).toBeVisible();
+  await page.goto("/super-admin");
+  await expect(
+    page.getByRole("heading", { name: "Private workspace" }),
+  ).toBeVisible();
+  await page.goto("/register");
+  await expect(
+    page.getByRole("heading", { name: "Page unavailable" }),
+  ).toBeVisible();
 });

@@ -1,1 +1,19 @@
-{"tasks":{"dev":{"cache":false,"persistent":true},"build":{"outputs":["dist/**",".next/**","!.next/cache/**"]},"check":{}}}
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "build": {
+      "env": [
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+        "LEGACY_SITE_URL",
+        "LEGACY_DEMO"
+      ],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "check": {}
+  }
+}

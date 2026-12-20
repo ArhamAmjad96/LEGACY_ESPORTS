@@ -35,6 +35,7 @@ import {
 } from "./demo";
 import { Hero } from "./hero";
 import { SiteSearch } from "./search";
+import { homeForRole, roleLabel, type StaffRole } from "../lib/staff";
 const Today = createContext("");
 function Brand({ full = false }: { full?: boolean }) {
   if (full)
@@ -63,7 +64,7 @@ function Brand({ full = false }: { full?: boolean }) {
     </Link>
   );
 }
-function Nav({ signedIn }: { signedIn: boolean }) {
+function Nav({ staffRole }: { staffRole: StaffRole | null }) {
   const path = usePathname();
   const [menu, set] = useState("");
   const drawer = !!menu && menu !== "search";
@@ -101,7 +102,9 @@ function Nav({ signedIn }: { signedIn: boolean }) {
       ref={ref}
       onKeyDown={(e) => {
         if (drawer && e.key === "Tab" && innerWidth <= 1100) {
-          const last = ref.current?.querySelector<HTMLAnchorElement>(".sign");
+          const last =
+            ref.current?.querySelector<HTMLAnchorElement>(".sign") ??
+            ref.current?.querySelector<HTMLAnchorElement>(".host");
           if (e.shiftKey && document.activeElement === trigger.current) {
             e.preventDefault();
             last?.focus();
@@ -177,9 +180,11 @@ function Nav({ signedIn }: { signedIn: boolean }) {
         <Link className="btn host" href="/host">
           Host Tournament <ArrowUpRight size={17} />
         </Link>
-        <Link className="sign" href={signedIn ? "/dashboard" : "/login"}>
-          {signedIn ? "Dashboard" : "Sign In"}
-        </Link>
+        {staffRole && (
+          <Link className="sign" href={homeForRole(staffRole)}>
+            {roleLabel(staffRole)}
+          </Link>
+        )}
       </nav>
     </header>
   );
@@ -972,12 +977,12 @@ function Content({
 }
 export default function Site({
   today,
-  signedIn = false,
+  staffRole = null,
   demo = true,
   children,
 }: {
   today: string;
-  signedIn?: boolean;
+  staffRole?: StaffRole | null;
   demo?: boolean;
   children?: React.ReactNode;
 }) {
@@ -1010,7 +1015,7 @@ export default function Site({
   const title = lists[kind]?.find((s) => slug(s) === id) || titles[kind];
   return (
     <Today.Provider value={today}>
-      <Nav signedIn={signedIn} />
+      <Nav staffRole={staffRole} />
       <main key={path}>
         {children ??
           (!kind ? (
@@ -1046,6 +1051,7 @@ export default function Site({
             {titles[k]}
           </Link>
         ))}
+        <Link href="/login">Staff Login</Link>
         <small>© Legacy Esports</small>
       </footer>
       {demo && !children && <span className="demo">Demo</span>}

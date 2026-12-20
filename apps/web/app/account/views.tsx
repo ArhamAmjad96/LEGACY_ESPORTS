@@ -1,22 +1,19 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import {
+  canAccess,
+  currentStaff,
+  homeForRole,
+  parsePortal,
+  roleLabel,
+  staffPortals,
+  type StaffAccount,
+  type StaffRole,
+  type SupabaseClient,
+} from "../../lib/staff";
 import { supabase } from "../../lib/supabase";
 import { AccountForm } from "./form";
 
-const roles = ["Jungle", "Gold lane", "Mid lane", "EXP lane", "Roam"];
-const authTitles: Record<string, string> = {
-  login: "Sign in",
-  register: "Create account",
-  recovery: "Recover password",
-  "reset-password": "Set new password",
-};
-const workspaces = {
-  organizer: "Organizer",
-  referee: "Referee",
-  admin: "Platform administration",
-  competition: "Tournament management",
-};
-type Client = NonNullable<Awaited<ReturnType<typeof supabase>>>;
 type Profile = {
   id: string;
   handle: string;
@@ -24,6 +21,10 @@ type Profile = {
   ign: string;
   role: string;
   bio: string;
+  player_private_ids?:
+    | { game_id: string; server_id: string; contact_note: string }
+    | { game_id: string; server_id: string; contact_note: string }[]
+    | null;
 };
 type Squad = {
   id: string;
@@ -31,37 +32,60 @@ type Squad = {
   name: string;
   tag: string;
   bio: string;
-  owner_id: string;
 };
 type Member = {
   role: string;
   slot: string;
-  joined_at: string;
-  left_at: string | null;
   squad_id: string;
   player_profiles: Profile;
 };
-type Invite = {
+type Org = {
   id: string;
-  slot: string;
-  squads: { name: string };
-  player_profiles: { handle: string };
+  slug: string;
+  name: string;
+  bio: string;
+  owner_user_id: string | null;
 };
-type Org = { id: string; slug: string; name: string; bio: string };
-type OrgRole = { role: string; organizations: Org };
-const button = (label: string, href: string) => (
-  <Link className="btn" href={href}>
-    {label}
-  </Link>
-);
+type Tournament = {
+  id: string;
+  slug: string;
+  name: string;
+  game: string;
+  status: string;
+  prize_pool: string;
+  max_squads: number;
+  starts_on: string | null;
+  description: string;
+  published: boolean;
+  created_by: string | null;
+  organizations: { name: string } | null;
+};
+type AuditRow = {
+  id: string;
+  actor_role: string;
+  action: string;
+  target: string;
+  details: string;
+  created_at: string;
+};
+
+const portalOrder: StaffRole[] = ["super_admin", "admin", "organizer"];
+const tournamentStatuses = [
+  "Registration Open",
+  "Upcoming",
+  "Ongoing",
+  "Completed",
+];
 
 function Panel({
   title,
   path,
+  staff,
   children,
 }: {
   title: string;
   path?: string;
+  staff?: StaffAccount;
   children: React.ReactNode;
 }) {
   const body = (
@@ -72,112 +96,30 @@ function Panel({
       {children}
     </>
   );
-  return path ? (
+  return path && staff ? (
     <section className="section account dashboard">
-      <DashboardNav path={path} />
+      <DashboardNav path={path} staff={staff} />
       <div className="dashboard-main">{body}</div>
     </section>
   ) : (
     <section className="section account">{body}</section>
   );
 }
-function Line({
-  name,
-  label,
-  value = "",
-  pattern,
-  max = 50,
-  disabled = false,
-}: {
-  name: string;
-  label: string;
-  value?: string;
-  pattern?: string;
-  max?: number;
-  disabled?: boolean;
-}) {
-  return (
-    <label>
-      {label}
-      <input
-        name={name}
-        defaultValue={value}
-        required
-        pattern={pattern}
-        maxLength={max}
-        readOnly={disabled}
-      />
-    </label>
+
+function DashboardNav({ path, staff }: { path: string; staff: StaffAccount }) {
+  const links: [string, string][] = [];
+  if (canAccess(staff.role, "super_admin"))
+    links.push(["Super Admin", "/super-admin"]);
+  if (canAccess(staff.role, "admin")) links.push(["Admin Panel", "/admin"]);
+  links.push(
+    ["Organizer Hub", "/organizer"],
+    ["Players", "/organizer/players"],
+    ["Squads", "/organizer/squads"],
+    ["Tournaments", "/organizer/tournaments"],
+    ["Change password", "/reset-password"],
   );
-}
-function Bio({ value = "" }: { value?: string }) {
   return (
-    <label>
-      About
-      <textarea name="bio" maxLength={500} defaultValue={value} />
-    </label>
-  );
-}
-function EntityFields({ squad = false }: { squad?: boolean }) {
-  return (
-    <>
-      <Line name="name" label={squad ? "Squad name" : "Organization name"} />
-      <Line
-        name="slug"
-        label="Public URL handle"
-        pattern="[a-z0-9][a-z0-9\\-]{2,29}"
-        max={30}
-      />
-      {squad && (
-        <Line
-          name="tag"
-          label="Squad tag (2–6 uppercase letters or digits)"
-          pattern="[A-Z0-9]{2,6}"
-          max={6}
-        />
-      )}
-      <Bio />
-    </>
-  );
-}
-function Slot() {
-  return (
-    <label>
-      Roster slot
-      <select name="value">
-        <option value="starter">Starter</option>
-        <option value="substitute">Substitute</option>
-      </select>
-    </label>
-  );
-}
-function RosterForm({
-  id,
-  operation,
-  label,
-  target,
-  children,
-}: {
-  id: string;
-  operation: string;
-  label: string;
-  target?: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <AccountForm action="squad" label={label}>
-      <input type="hidden" name="squad" value={id} />
-      <input type="hidden" name="operation" value={operation} />
-      {target !== undefined && (
-        <input type="hidden" name="target" value={target} />
-      )}
-      {children}
-    </AccountForm>
-  );
-}
-function DashboardNav({ path }: { path: string }) {
-  return (
-    <nav className="account-nav" aria-label="Dashboard">
+    <nav className="account-nav" aria-label="Staff dashboard">
       <Link href="/" className="account-brand">
         <img
           src="/logo-mark.webp"
@@ -188,13 +130,11 @@ function DashboardNav({ path }: { path: string }) {
         />
         <span>Legacy Esports</span>
       </Link>
-      {[
-        ["Overview", "/dashboard"],
-        ["Player profile", "/dashboard/profile"],
-        ["My squad", "/dashboard/squad"],
-        ["Organizer", "/organizer"],
-        ["Change password", "/reset-password"],
-      ].map(([label, href]) => (
+      <div className="staff-meta">
+        <strong>{staff.display_name}</strong>
+        <span className="role-badge">{roleLabel(staff.role)}</span>
+      </div>
+      {links.map(([label, href]) => (
         <Link
           key={href}
           href={href}
@@ -203,408 +143,799 @@ function DashboardNav({ path }: { path: string }) {
           {label}
         </Link>
       ))}
+      <div className="account-nav-footer">
+        <AccountForm action="logout" label="Sign out" />
+      </div>
     </nav>
   );
 }
+
+function Line({
+  name,
+  label,
+  value = "",
+  pattern,
+  max = 50,
+  required = true,
+  placeholder,
+  type = "text",
+}: {
+  name: string;
+  label: string;
+  value?: string;
+  pattern?: string;
+  max?: number;
+  required?: boolean;
+  placeholder?: string;
+  type?: string;
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        name={name}
+        type={type}
+        defaultValue={value}
+        required={required}
+        pattern={pattern}
+        maxLength={max}
+        placeholder={placeholder}
+      />
+    </label>
+  );
+}
+
+function Bio({ value = "", label = "About" }: { value?: string; label?: string }) {
+  return (
+    <label>
+      {label}
+      <textarea name="bio" maxLength={500} defaultValue={value} />
+    </label>
+  );
+}
+
 function DataError() {
   return (
     <p role="alert">
-      Could not load this data. Check the development database setup and try
-      again.
+      Could not load private data. Check your Supabase connection and database
+      migration, then try again.
     </p>
   );
 }
 
-async function PlayerEditor({
-  client,
-  id,
-  saved,
-}: {
-  client: Client;
-  id: string;
-  saved: boolean;
-}) {
-  const [profile, account] = await Promise.all([
-    client
-      .from("player_profiles")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle<Profile>(),
-    client
-      .from("mlbb_accounts")
-      .select("player_id,server_id")
-      .eq("user_id", id)
-      .maybeSingle(),
-  ]);
-  if (profile.error || account.error) return <DataError />;
-  const p = profile.data;
+function AccessDenied({ staff }: { staff: StaffAccount }) {
   return (
-    <>
-      {saved && <p role="status">Profile saved.</p>}
-      <AccountForm action="profile" label="Save profile">
-        <Line
-          name="handle"
-          label="Public URL handle"
-          value={p?.handle}
-          pattern="[a-z0-9][a-z0-9\\-]{2,29}"
-          max={30}
-          disabled={!!p}
-        />
-        <Line name="name" label="Display name" value={p?.display_name} />
-        <Line name="ign" label="MLBB in-game name" value={p?.ign} max={40} />
-        <label>
-          Preferred role
-          <select name="role" defaultValue={p?.role}>
-            {roles.map((role) => (
-              <option key={role}>{role}</option>
-            ))}
-          </select>
-        </label>
-        <div className="grid2">
-          <Line
-            name="player"
-            label="MLBB player ID (private)"
-            value={account.data?.player_id}
-            pattern="[0-9]{4,20}"
-            max={20}
-          />
-          <Line
-            name="server"
-            label="MLBB server ID (private)"
-            value={account.data?.server_id}
-            pattern="[0-9]{2,10}"
-            max={10}
-          />
-        </div>
-        <Bio value={p?.bio} />
-        {p && <Link href={"/players/" + p.handle}>View public profile →</Link>}
-      </AccountForm>
-    </>
-  );
-}
-
-async function SquadEditor({
-  client,
-  id,
-  saved,
-}: {
-  client: Client;
-  id: string;
-  saved: boolean;
-}) {
-  const own = await client
-    .from("squad_memberships")
-    .select("role,squads(*)")
-    .eq("player_id", id)
-    .is("left_at", null)
-    .maybeSingle<{ role: string; squads: Squad }>();
-  if (own.error) return <DataError />;
-  if (!own.data) {
-    const profile = await client
-      .from("player_profiles")
-      .select("id")
-      .eq("id", id)
-      .maybeSingle();
-    if (profile.error) return <DataError />;
-    return profile.data ? (
-      <AccountForm action="create-squad" label="Create squad">
-        <EntityFields squad />
-      </AccountForm>
-    ) : (
-      <>{button("Create your player profile", "/dashboard/profile")}</>
-    );
-  }
-  const { role, squads: team } = own.data;
-  const canManage = role === "owner" || role === "manager";
-  const [roster, invites] = await Promise.all([
-    client
-      .from("squad_memberships")
-      .select("role,slot,player_profiles(*)")
-      .eq("squad_id", team.id)
-      .is("left_at", null)
-      .returns<Member[]>(),
-    client
-      .from("squad_invites")
-      .select("id,slot,player_profiles(handle)")
-      .eq("squad_id", team.id)
-      .eq("status", "pending")
-      .returns<Invite[]>(),
-  ]);
-  if (roster.error || invites.error) return <DataError />;
-  return (
-    <>
-      <h2>{team.name}</h2>
-      <p>
-        {team.tag} · {role} · Mobile Legends: Bang Bang
+    <div className="account-tile">
+      <p role="alert">
+        Your account ({roleLabel(staff.role)}) does not have access to this
+        private workspace.
       </p>
-      <Link href={"/squads/" + team.slug}>View squad profile →</Link>
-      {saved && <p role="status">Squad updated.</p>}
-      <div className="grid2 account-tools">
-        {canManage && (
-          <>
-            <RosterForm id={team.id} operation="edit" label="Save squad">
-              <Line name="target" label="Squad name" value={team.name} />
-              <Line
-                name="value"
-                label="Squad tag"
-                value={team.tag}
-                pattern="[A-Z0-9]{2,6}"
-              />
-              <Bio value={team.bio} />
-            </RosterForm>
-            <RosterForm
-              id={team.id}
-              operation="invite"
-              label="Send squad invitation"
-            >
-              <Line name="target" label="Player URL handle" max={30} />
-              <Slot />
-            </RosterForm>
-          </>
-        )}
-      </div>
-      {canManage && !!invites.data.length && (
-        <>
-          <h3>Pending invitations</h3>
-          {invites.data.map((invite) => (
-            <RosterForm
-              key={invite.id}
-              id={team.id}
-              operation="revoke"
-              label="Revoke invitation"
-              target={invite.player_profiles.handle}
-            >
-              <p>
-                {invite.player_profiles.handle} · {invite.slot}
-              </p>
-            </RosterForm>
-          ))}
-        </>
-      )}
-      <h3>Active roster</h3>
-      <div className="roster">
-        {roster.data.map(({ player_profiles: p, role: memberRole, slot }) => (
-          <details key={p.id}>
-            <summary>
-              {p.display_name} · {p.role} · {slot} · {memberRole}
-            </summary>
-            <Link href={"/players/" + p.handle}>View player profile →</Link>
-            {role === "owner" && p.id !== id && (
-              <div className="account-tools">
-                <RosterForm
-                  id={team.id}
-                  operation="role"
-                  target={p.handle}
-                  label="Update role"
-                >
-                  <label>
-                    Squad role
-                    <select name="value" defaultValue={memberRole}>
-                      <option>player</option>
-                      <option>manager</option>
-                      <option>captain</option>
-                    </select>
-                  </label>
-                </RosterForm>
-                <RosterForm
-                  id={team.id}
-                  operation="slot"
-                  target={p.handle}
-                  label="Update slot"
-                >
-                  <Slot />
-                </RosterForm>
-                <RosterForm
-                  id={team.id}
-                  operation="remove"
-                  target={p.handle}
-                  label="Remove from squad"
-                />
-                <details>
-                  <summary>Transfer ownership</summary>
-                  <p>{p.display_name} will become the squad owner.</p>
-                  <RosterForm
-                    id={team.id}
-                    operation="transfer"
-                    target={p.handle}
-                    label="Confirm transfer"
-                  />
-                </details>
-              </div>
-            )}
-          </details>
-        ))}
-      </div>
-      {role !== "owner" && (
-        <RosterForm
-          id={team.id}
-          operation="leave"
-          target=""
-          label="Leave squad"
-        />
-      )}
-    </>
+      <Link className="btn" href={homeForRole(staff.role)}>
+        Return to {roleLabel(staff.role)} dashboard
+      </Link>
+    </div>
   );
 }
 
-async function Overview({ client, id }: { client: Client; id: string }) {
-  const [profile, memberships, invites, staff, orgs] = await Promise.all([
-    client
-      .from("player_profiles")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle<Profile>(),
-    client
-      .from("squad_memberships")
-      .select("role,joined_at,left_at,squads(name,slug)")
-      .eq("player_id", id)
-      .order("joined_at", { ascending: false })
-      .returns<
-        {
-          role: string;
-          left_at: string | null;
-          squads: { name: string; slug: string };
-        }[]
-      >(),
-    client
-      .from("squad_invites")
-      .select("id,slot,squads(name)")
-      .eq("player_id", id)
-      .eq("status", "pending")
-      .returns<Invite[]>(),
-    client
-      .from("platform_staff")
-      .select("role")
-      .eq("user_id", id)
-      .maybeSingle(),
-    client.from("organization_memberships").select("role").eq("user_id", id),
-  ]);
-  if (
-    profile.error ||
-    memberships.error ||
-    invites.error ||
-    staff.error ||
-    orgs.error
-  )
-    return <DataError />;
+function StaffManager({
+  staff,
+  members,
+  audits,
+  from,
+  saved,
+}: {
+  staff: StaffAccount;
+  members: StaffAccount[];
+  audits: AuditRow[];
+  from: "/super-admin" | "/admin";
+  saved: boolean;
+}) {
+  const superMode = from === "/super-admin";
+  const visible = superMode
+    ? members
+    : members.filter((m) => m.role === "organizer");
   return (
     <>
-      <h2>
-        {profile.data ? profile.data.display_name : "Create your MLBB profile"}
-      </h2>
-      {!profile.data && (
-        <p>{button("Set up player profile", "/dashboard/profile")}</p>
+      {saved && <p role="status">Staff permissions updated.</p>}
+      <div className="account-tile">
+        <h2>
+          {superMode ? "Assign Admin or Organizer" : "Assign Organizer"}
+        </h2>
+        <p>
+          Create the user in Supabase Authentication first, then assign their
+          UUID here to grant private dashboard access.
+        </p>
+        <AccountForm
+          action="manage-staff"
+          label={superMode ? "Save staff role" : "Assign organizer"}
+        >
+          <input type="hidden" name="operation" value="assign" />
+          <input type="hidden" name="from" value={from} />
+          <div className="grid2">
+            <Line
+              name="user_id"
+              label="Supabase Auth User UUID"
+              max={36}
+              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            />
+            <Line
+              name="email"
+              label="Staff email"
+              type="email"
+              max={120}
+              placeholder="staff@legacyesports.gg"
+            />
+          </div>
+          <div className="grid2">
+            <Line
+              name="name"
+              label="Display name"
+              max={50}
+              placeholder="Tournament Lead"
+            />
+            {superMode ? (
+              <label>
+                Assigned role
+                <select name="role" defaultValue="organizer">
+                  <option value="admin">Admin</option>
+                  <option value="organizer">Organizer</option>
+                </select>
+              </label>
+            ) : (
+              <input type="hidden" name="role" value="organizer" />
+            )}
+          </div>
+        </AccountForm>
+      </div>
+
+      <h2>{superMode ? "Authorized staff accounts" : "Organizer accounts"}</h2>
+      {!visible.length ? (
+        <p>No accounts assigned yet.</p>
+      ) : (
+        <div className="staff-list">
+          {visible.map((m) => {
+            const canEdit =
+              m.user_id !== staff.user_id &&
+              m.role !== "super_admin" &&
+              (superMode || m.role === "organizer");
+            return (
+              <article key={m.user_id} className="account-tile staff-row">
+                <div>
+                  <h3>{m.display_name}</h3>
+                  <p>
+                    {m.email} ·{" "}
+                    <span className="role-badge">{roleLabel(m.role)}</span>{" "}
+                    {m.suspended && (
+                      <span className="role-badge suspended">Suspended</span>
+                    )}
+                  </p>
+                </div>
+                {canEdit && (
+                  <div className="actions">
+                    <AccountForm
+                      action="manage-staff"
+                      label={m.suspended ? "Unsuspend" : "Suspend"}
+                    >
+                      <input
+                        type="hidden"
+                        name="operation"
+                        value={m.suspended ? "unsuspend" : "suspend"}
+                      />
+                      <input type="hidden" name="user_id" value={m.user_id} />
+                      <input type="hidden" name="from" value={from} />
+                    </AccountForm>
+                    <AccountForm action="manage-staff" label="Revoke">
+                      <input type="hidden" name="operation" value="revoke" />
+                      <input type="hidden" name="user_id" value={m.user_id} />
+                      <input type="hidden" name="from" value={from} />
+                    </AccountForm>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
-      <h3>Squad history</h3>
-      {memberships.data.length ? (
-        <ul>
-          {memberships.data.map((m, index) => (
-            <li key={index}>
-              <Link href={"/squads/" + m.squads.slug}>{m.squads.name}</Link> ·{" "}
-              {m.left_at ? "Former member" : m.role}
+
+      <h2>Recent audit log</h2>
+      {!audits.length ? (
+        <p>No staff activity recorded yet.</p>
+      ) : (
+        <ul className="audit-list">
+          {audits.map((row) => (
+            <li key={row.id}>
+              <strong>{row.action}</strong> · {row.actor_role} → {row.target}
+              {row.details ? ` (${row.details})` : ""}
             </li>
           ))}
         </ul>
-      ) : (
-        <p>You haven’t joined a squad yet.</p>
       )}
-      <h3>Squad invitations</h3>
-      {!invites.data.length && <p>No pending invitations.</p>}
-      {invites.data.map((invite) => (
-        <AccountForm key={invite.id} action="invite-response">
-          <input type="hidden" name="invite" value={invite.id} />
-          <p>
-            {invite.squads.name} invited you as a {invite.slot}.
-          </p>
-          <div className="actions">
-            <button className="btn" name="response" value="accept">
-              Accept
-            </button>
-            <button className="btn outline" name="response" value="decline">
-              Decline
-            </button>
-          </div>
-        </AccountForm>
-      ))}
-      <div className="actions account-tools">
-        {staff.data && button("Platform dashboard", "/admin")}
-        {orgs.data.some((m) =>
-          ["owner", "admin", "tournament_admin"].includes(m.role),
-        ) && button("Tournament dashboard", "/competition")}
-        {orgs.data.some((m) => m.role === "referee") &&
-          button("Referee dashboard", "/referee")}
-      </div>
-      <AccountForm action="logout" label="Sign out" />
     </>
   );
 }
 
-async function Workspace({
+async function SuperAdminWorkspace({
   client,
-  id,
-  kind,
+  staff,
+  saved,
 }: {
-  client: Client;
-  id: string;
-  kind: keyof typeof workspaces;
+  client: SupabaseClient;
+  staff: StaffAccount;
+  saved: boolean;
 }) {
-  if (kind === "admin") {
-    const result = await client
-      .from("platform_staff")
-      .select("role")
-      .eq("user_id", id)
-      .maybeSingle();
-    if (result.error) return <DataError />;
-    return result.data ? (
-      <p>
-        Signed in as {result.data.role.replaceAll("_", " ")}. Tournament
-        operations are scheduled for Phase 2.
-      </p>
-    ) : (
-      <p>Your account has no platform staff assignment.</p>
-    );
-  }
-  const result = await client
-    .from("organization_memberships")
-    .select("role,organizations(*)")
-    .eq("user_id", id)
-    .returns<OrgRole[]>();
-  if (result.error) return <DataError />;
-  const allowed = result.data.filter((m) =>
-    kind === "referee"
-      ? m.role === "referee"
-      : kind === "competition"
-        ? m.role !== "referee"
-        : ["owner", "admin"].includes(m.role),
-  );
+  if (!canAccess(staff.role, "super_admin")) return <AccessDenied staff={staff} />;
+  const [members, audits, players, squads, tournaments] = await Promise.all([
+    client
+      .from("staff_accounts")
+      .select("user_id,email,display_name,role,suspended,created_at")
+      .order("created_at", { ascending: true })
+      .returns<StaffAccount[]>(),
+    client
+      .from("audit_logs")
+      .select("id,actor_role,action,target,details,created_at")
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .returns<AuditRow[]>(),
+    client.from("player_profiles").select("id", { count: "exact", head: true }),
+    client.from("squads").select("id", { count: "exact", head: true }),
+    client.from("tournaments").select("id", { count: "exact", head: true }),
+  ]);
+  if (members.error || audits.error) return <DataError />;
+  const adminCount = members.data.filter(
+    (m) => m.role === "admin" && !m.suspended,
+  ).length;
+  const orgCount = members.data.filter(
+    (m) => m.role === "organizer" && !m.suspended,
+  ).length;
   return (
     <>
-      {!allowed.length && <p>No organizations assigned to this dashboard.</p>}
-      {allowed.map(({ role, organizations: o }) => (
-        <article key={o.id} className="account-tile">
+      <div className="grid3 staff-stats">
+        <div className="account-tile">
+          <small>Active Admins</small>
+          <h3>{adminCount}</h3>
+        </div>
+        <div className="account-tile">
+          <small>Active Organizers</small>
+          <h3>{orgCount}</h3>
+        </div>
+        <div className="account-tile">
+          <small>Players / Squads / Tournaments</small>
           <h3>
-            <Link href={"/organizations/" + o.slug}>{o.name}</Link>
+            {players.count ?? 0} / {squads.count ?? 0} /{" "}
+            {tournaments.count ?? 0}
           </h3>
-          <p>
-            {role.replaceAll("_", " ")} · {o.bio}
-          </p>
-          {kind === "organizer" && role === "owner" && (
-            <OrganizationTools org={o} />
-          )}
-        </article>
-      ))}
-      {kind === "organizer" && (
-        <>
-          <h3>Create an organization</h3>
-          <AccountForm action="create-organization" label="Create organization">
-            <EntityFields />
-          </AccountForm>
-        </>
+        </div>
+      </div>
+      <StaffManager
+        staff={staff}
+        members={members.data}
+        audits={audits.data}
+        from="/super-admin"
+        saved={saved}
+      />
+    </>
+  );
+}
+
+async function AdminWorkspace({
+  client,
+  staff,
+  saved,
+}: {
+  client: SupabaseClient;
+  staff: StaffAccount;
+  saved: boolean;
+}) {
+  if (!canAccess(staff.role, "admin")) return <AccessDenied staff={staff} />;
+  const [members, audits] = await Promise.all([
+    client
+      .from("staff_accounts")
+      .select("user_id,email,display_name,role,suspended,created_at")
+      .order("created_at", { ascending: true })
+      .returns<StaffAccount[]>(),
+    client
+      .from("audit_logs")
+      .select("id,actor_role,action,target,details,created_at")
+      .order("created_at", { ascending: false })
+      .limit(20)
+      .returns<AuditRow[]>(),
+  ]);
+  if (members.error || audits.error) return <DataError />;
+  return (
+    <StaffManager
+      staff={staff}
+      members={members.data}
+      audits={audits.data}
+      from="/admin"
+      saved={saved}
+    />
+  );
+}
+
+async function OrganizerOverview({
+  client,
+  staff,
+  saved,
+}: {
+  client: SupabaseClient;
+  staff: StaffAccount;
+  saved: boolean;
+}) {
+  const [orgs, players, squads, tournaments] = await Promise.all([
+    client
+      .from("organizations")
+      .select("id,slug,name,bio,owner_user_id")
+      .order("name")
+      .returns<Org[]>(),
+    client.from("player_profiles").select("id", { count: "exact", head: true }),
+    client.from("squads").select("id", { count: "exact", head: true }),
+    client.from("tournaments").select("id", { count: "exact", head: true }),
+  ]);
+  if (orgs.error) return <DataError />;
+  const manageable = canAccess(staff.role, "admin")
+    ? orgs.data
+    : orgs.data.filter((o) => o.owner_user_id === staff.user_id);
+  return (
+    <>
+      {saved && <p role="status">Organization saved.</p>}
+      <div className="grid3 staff-stats">
+        <Link className="account-tile" href="/organizer/players">
+          <small>Managed Players</small>
+          <h3>{players.count ?? 0} →</h3>
+        </Link>
+        <Link className="account-tile" href="/organizer/squads">
+          <small>Managed Squads</small>
+          <h3>{squads.count ?? 0} →</h3>
+        </Link>
+        <Link className="account-tile" href="/organizer/tournaments">
+          <small>Tournaments (Draft &amp; Live)</small>
+          <h3>{tournaments.count ?? 0} →</h3>
+        </Link>
+      </div>
+
+      <div className="account-tile">
+        <h2>Create organization</h2>
+        <AccountForm action="create-organization" label="Create organization">
+          <div className="grid2">
+            <Line name="name" label="Organization name" />
+            <Line
+              name="slug"
+              label="Public URL handle"
+              pattern="[a-z0-9][a-z0-9\\-]{2,29}"
+              max={30}
+              placeholder="legacy-arena"
+            />
+          </div>
+          <Bio />
+        </AccountForm>
+      </div>
+
+      <h2>Organizations</h2>
+      {!manageable.length ? (
+        <p>No organizations assigned to your account yet.</p>
+      ) : (
+        manageable.map((o) => (
+          <article key={o.id} className="account-tile">
+            <h3>
+              <Link href={"/organizations/" + o.slug}>{o.name}</Link>
+            </h3>
+            {o.bio && <p>{o.bio}</p>}
+            <details>
+              <summary>Edit organization</summary>
+              <AccountForm action="manage-organization" label="Save changes">
+                <input type="hidden" name="org" value={o.id} />
+                <Line name="name" label="Organization name" value={o.name} />
+                <Bio value={o.bio} />
+              </AccountForm>
+            </details>
+          </article>
+        ))
       )}
-      {kind !== "organizer" && allowed.length > 0 && (
+    </>
+  );
+}
+
+async function PlayersWorkspace({
+  client,
+  saved,
+}: {
+  client: SupabaseClient;
+  saved: boolean;
+}) {
+  const result = await client
+    .from("player_profiles")
+    .select(
+      "id,handle,display_name,ign,role,bio,player_private_ids(game_id,server_id,contact_note)",
+    )
+    .order("display_name")
+    .limit(100)
+    .returns<Profile[]>();
+  if (result.error) return <DataError />;
+  return (
+    <>
+      {saved && <p role="status">Player saved.</p>}
+      <div className="account-tile">
+        <h2>Add or update player</h2>
         <p>
-          Match assignments and tournament operations are scheduled for Phase 2.
+          Public profiles appear on the website. Game IDs, Server IDs, and
+          contact notes stay private to Super Admin, Admin, and Organizers.
         </p>
+        <AccountForm action="save-player" label="Save player">
+          <div className="grid2">
+            <Line
+              name="handle"
+              label="Public URL handle"
+              pattern="[a-z0-9][a-z0-9\\-]{2,29}"
+              max={30}
+              placeholder="zain"
+            />
+            <Line name="name" label="Display name" placeholder="Zain" />
+          </div>
+          <div className="grid2">
+            <Line name="ign" label="In-game name (IGN)" max={40} />
+            <Line
+              name="role"
+              label="Role / Position"
+              max={40}
+              placeholder="Jungle / Captain / IGL"
+            />
+          </div>
+          <div className="grid3">
+            <Line name="game_id" label="Private Game ID" max={40} />
+            <Line
+              name="server_id"
+              label="Private Server ID (optional)"
+              max={20}
+              required={false}
+            />
+            <Line
+              name="contact"
+              label="Private contact note (optional)"
+              max={120}
+              required={false}
+              placeholder="Discord or WhatsApp"
+            />
+          </div>
+          <Bio />
+        </AccountForm>
+      </div>
+
+      <h2>Managed players ({result.data.length})</h2>
+      {!result.data.length ? (
+        <p>No players added yet.</p>
+      ) : (
+        <div className="roster">
+          {result.data.map((p) => {
+            const priv = Array.isArray(p.player_private_ids)
+              ? p.player_private_ids[0]
+              : p.player_private_ids;
+            return (
+              <details key={p.id}>
+                <summary>
+                  {p.display_name} (@{p.handle}) · {p.ign} · {p.role}
+                </summary>
+                <p>
+                  Private ID: {priv?.game_id || "—"}
+                  {priv?.server_id ? ` (${priv.server_id})` : ""}
+                  {priv?.contact_note ? ` · Contact: ${priv.contact_note}` : ""}
+                </p>
+                <Link href={"/players/" + p.handle}>
+                  View public player page →
+                </Link>
+              </details>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+async function SquadsWorkspace({
+  client,
+  saved,
+}: {
+  client: SupabaseClient;
+  saved: boolean;
+}) {
+  const [squads, members] = await Promise.all([
+    client
+      .from("squads")
+      .select("id,slug,name,tag,bio")
+      .order("name")
+      .returns<Squad[]>(),
+    client
+      .from("squad_memberships")
+      .select("squad_id,role,slot,player_profiles(id,handle,display_name,ign,role,bio)")
+      .is("left_at", null)
+      .returns<Member[]>(),
+  ]);
+  if (squads.error || members.error) return <DataError />;
+  return (
+    <>
+      {saved && <p role="status">Squad updated.</p>}
+      <div className="account-tile">
+        <h2>Create squad</h2>
+        <AccountForm action="create-squad" label="Create squad">
+          <div className="grid3">
+            <Line name="name" label="Squad name" />
+            <Line
+              name="slug"
+              label="Public URL handle"
+              pattern="[a-z0-9][a-z0-9\\-]{2,29}"
+              max={30}
+            />
+            <Line
+              name="tag"
+              label="Tag (2–6 uppercase)"
+              pattern="[A-Z0-9]{2,6}"
+              max={6}
+            />
+          </div>
+          <Bio />
+        </AccountForm>
+      </div>
+
+      <h2>Managed squads ({squads.data.length})</h2>
+      {!squads.data.length ? (
+        <p>No squads created yet.</p>
+      ) : (
+        squads.data.map((team) => {
+          const roster = members.data.filter((m) => m.squad_id === team.id);
+          return (
+            <article key={team.id} className="account-tile">
+              <h3>
+                <Link href={"/squads/" + team.slug}>
+                  {team.name} [{team.tag}]
+                </Link>
+              </h3>
+              {team.bio && <p>{team.bio}</p>}
+              <div className="grid2 account-tools">
+                <details>
+                  <summary>Edit squad</summary>
+                  <AccountForm action="manage-squad" label="Save squad">
+                    <input type="hidden" name="squad" value={team.id} />
+                    <input type="hidden" name="operation" value="edit" />
+                    <Line name="target" label="Squad name" value={team.name} />
+                    <Line
+                      name="value"
+                      label="Squad tag"
+                      value={team.tag}
+                      pattern="[A-Z0-9]{2,6}"
+                      max={6}
+                    />
+                    <label>
+                      About
+                      <textarea
+                        name="extra"
+                        maxLength={500}
+                        defaultValue={team.bio}
+                      />
+                    </label>
+                  </AccountForm>
+                </details>
+                <details>
+                  <summary>Add player to roster</summary>
+                  <AccountForm action="manage-squad" label="Add player">
+                    <input type="hidden" name="squad" value={team.id} />
+                    <input type="hidden" name="operation" value="add" />
+                    <Line
+                      name="target"
+                      label="Player URL handle"
+                      max={30}
+                      placeholder="zain"
+                    />
+                    <label>
+                      Squad role
+                      <select name="value" defaultValue="player">
+                        <option value="player">Player</option>
+                        <option value="captain">Captain</option>
+                        <option value="manager">Manager</option>
+                      </select>
+                    </label>
+                    <label>
+                      Roster slot
+                      <select name="extra" defaultValue="starter">
+                        <option value="starter">Starter</option>
+                        <option value="substitute">Substitute</option>
+                      </select>
+                    </label>
+                  </AccountForm>
+                </details>
+              </div>
+              <h4>Active roster ({roster.length})</h4>
+              {!roster.length ? (
+                <p>No active players assigned yet.</p>
+              ) : (
+                <div className="roster">
+                  {roster.map((m) => (
+                    <details key={m.player_profiles.id}>
+                      <summary>
+                        {m.player_profiles.display_name} ·{" "}
+                        {m.player_profiles.role} · {m.slot} · {m.role}
+                      </summary>
+                      <div className="account-tools">
+                        <AccountForm action="manage-squad" label="Update role">
+                          <input type="hidden" name="squad" value={team.id} />
+                          <input type="hidden" name="operation" value="role" />
+                          <input
+                            type="hidden"
+                            name="target"
+                            value={m.player_profiles.handle}
+                          />
+                          <select name="value" defaultValue={m.role}>
+                            <option value="player">Player</option>
+                            <option value="captain">Captain</option>
+                            <option value="manager">Manager</option>
+                          </select>
+                        </AccountForm>
+                        <AccountForm action="manage-squad" label="Update slot">
+                          <input type="hidden" name="squad" value={team.id} />
+                          <input type="hidden" name="operation" value="slot" />
+                          <input
+                            type="hidden"
+                            name="target"
+                            value={m.player_profiles.handle}
+                          />
+                          <select name="value" defaultValue={m.slot}>
+                            <option value="starter">Starter</option>
+                            <option value="substitute">Substitute</option>
+                          </select>
+                        </AccountForm>
+                        <AccountForm action="manage-squad" label="Remove">
+                          <input type="hidden" name="squad" value={team.id} />
+                          <input
+                            type="hidden"
+                            name="operation"
+                            value="remove"
+                          />
+                          <input
+                            type="hidden"
+                            name="target"
+                            value={m.player_profiles.handle}
+                          />
+                        </AccountForm>
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })
+      )}
+    </>
+  );
+}
+
+async function TournamentsWorkspace({
+  client,
+  staff,
+  saved,
+}: {
+  client: SupabaseClient;
+  staff: StaffAccount;
+  saved: boolean;
+}) {
+  const [tournaments, orgs] = await Promise.all([
+    client
+      .from("tournaments")
+      .select(
+        "id,slug,name,game,status,prize_pool,max_squads,starts_on,description,published,created_by,organizations(name)",
+      )
+      .order("created_at", { ascending: false })
+      .returns<Tournament[]>(),
+    client.from("organizations").select("id,slug,name,bio,owner_user_id").order("name").returns<Org[]>(),
+  ]);
+  if (tournaments.error || orgs.error) return <DataError />;
+  const visible = canAccess(staff.role, "admin")
+    ? tournaments.data
+    : tournaments.data.filter((t) => t.created_by === staff.user_id || t.published);
+  return (
+    <>
+      {saved && <p role="status">Tournament saved.</p>}
+      <div className="account-tile">
+        <h2>Create or update tournament</h2>
+        <p>
+          Drafts stay private to staff. Switch visibility to Published when
+          ready for visitors to view.
+        </p>
+        <AccountForm action="save-tournament" label="Save tournament">
+          <div className="grid2">
+            <Line name="name" label="Tournament name" max={80} />
+            <Line
+              name="slug"
+              label="URL slug"
+              pattern="[a-z0-9][a-z0-9\\-]{2,49}"
+              max={50}
+              placeholder="winter-clash-2026"
+            />
+          </div>
+          <div className="grid3">
+            <Line
+              name="game"
+              label="Game title"
+              value="Mobile Legends: Bang Bang"
+              max={60}
+            />
+            <label>
+              Status
+              <select name="status" defaultValue="Registration Open">
+                {tournamentStatuses.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Organization
+              <select name="org" defaultValue="">
+                <option value="">Legacy Esports (unassigned)</option>
+                {orgs.data.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="grid3">
+            <Line
+              name="prize"
+              label="Prize pool (optional)"
+              max={40}
+              required={false}
+              placeholder="PKR 200,000"
+            />
+            <Line
+              name="max_squads"
+              label="Max squads"
+              type="number"
+              value="16"
+              max={3}
+            />
+            <Line
+              name="starts_on"
+              label="Start date (optional)"
+              type="date"
+              required={false}
+            />
+          </div>
+          <label>
+            Visibility
+            <select name="published" defaultValue="false">
+              <option value="false">Private draft (staff only)</option>
+              <option value="true">Published (publicly viewable)</option>
+            </select>
+          </label>
+          <label>
+            Description
+            <textarea name="description" maxLength={1000} />
+          </label>
+        </AccountForm>
+      </div>
+
+      <h2>Tournaments ({visible.length})</h2>
+      {!visible.length ? (
+        <p>No tournaments created yet.</p>
+      ) : (
+        visible.map((t) => (
+          <article key={t.id} className="account-tile">
+            <h3>{t.name}</h3>
+            <p>
+              {t.game} · {t.status} ·{" "}
+              <span
+                className={
+                  t.published ? "role-badge" : "role-badge suspended"
+                }
+              >
+                {t.published ? "Published" : "Private draft"}
+              </span>
+              {t.prize_pool ? ` · ${t.prize_pool}` : ""}
+              {t.organizations?.name ? ` · ${t.organizations.name}` : ""}
+            </p>
+            {t.description && <p>{t.description}</p>}
+          </article>
+        ))
       )}
     </>
   );
@@ -614,67 +945,46 @@ export async function AccountView({
   path,
   message,
   saved,
+  portalParam,
 }: {
   path: string[];
   message?: string;
   saved: boolean;
+  portalParam?: string;
 }) {
   const [section, tab] = path;
   const client = await supabase();
-  const title =
-    authTitles[section] ||
-    (section === "dashboard"
-      ? tab === "profile"
-        ? "Player profile"
-        : tab === "squad"
-          ? "My squad"
-          : "Player dashboard"
-      : workspaces[section as keyof typeof workspaces]);
+  const portal = parsePortal(portalParam);
+
+  const authRoutes = new Set(["login", "recovery", "reset-password"]);
+  const validOrganizerTabs = new Set(["players", "squads", "tournaments"]);
+  const validSections = new Set([
+    "login",
+    "recovery",
+    "reset-password",
+    "dashboard",
+    "super-admin",
+    "admin",
+    "organizer",
+  ]);
   if (
-    !title ||
+    !validSections.has(section) ||
     path.length > 2 ||
-    (tab && (section !== "dashboard" || !["profile", "squad"].includes(tab)))
+    (tab && (section !== "organizer" || !validOrganizerTabs.has(tab)))
   )
     notFound();
-  if (!client)
+
+  if (section === "login") {
+    const info = staffPortals[portal];
     return (
-      <Panel title={title}>
-        <div className="account-lockup">
-          <img
-            src="/logo.webp"
-            alt="The Legacy Esports"
-            width={1024}
-            height={967}
-            className="brand-showcase"
-          />
-          <div>
-            <p role="status">
-              {authTitles[section]
-                ? "Accounts aren’t connected yet. Sign-in and registration will open once they are."
-                : "Accounts aren’t connected yet, so this page is locked. It will need a signed-in account."}
-            </p>
-            <Link href="/">Return to Legacy Esports →</Link>
-          </div>
-        </div>
-      </Panel>
-    );
-  if (authTitles[section]) {
-    if (section === "reset-password") {
-      const { data } = await client.auth.getUser();
-      if (!data.user) redirect("/recovery");
-    }
-    return (
-      <Panel title={title}>
+      <Panel title="Staff & Organizer Login">
         <div className="grid2 feature">
           <img
             className="b"
             src="/b9.webp"
-            alt="MLBB competitors on a tournament stage"
+            alt="Esports competitors on a tournament stage"
           />
-          <AccountForm
-            action={section}
-            label={section === "recovery" ? "Send recovery link" : title}
-          >
+          <AccountForm action="login" label={info.heading}>
             <div className="auth-brand">
               <img
                 src="/logo-mark.webp"
@@ -685,67 +995,194 @@ export async function AccountView({
               />
               <span>Legacy Esports</span>
             </div>
-            {message === "link" && (
-              <p role="alert">
-                This link is invalid or has expired. Request a new link.
+            <div className="portal-tabs" role="tablist" aria-label="Login role">
+              {portalOrder.map((role) => (
+                <Link
+                  key={role}
+                  href={`/login?role=${role}`}
+                  role="tab"
+                  aria-selected={portal === role}
+                  className={
+                    portal === role ? "portal-tab active" : "portal-tab"
+                  }
+                >
+                  {staffPortals[role].label}
+                </Link>
+              ))}
+            </div>
+            <p className="portal-note">{info.note}</p>
+            {!client && (
+              <p className="account-notice">
+                Connect Supabase in apps/web/.env.local to activate live sign-in
+                for Super Admin, Admin, and Organizer accounts.
               </p>
             )}
-            {section !== "reset-password" && (
-              <label>
-                Email
-                <input
-                  autoComplete="email"
-                  name="email"
-                  type="email"
-                  required
-                />
-              </label>
+            {message === "denied" && (
+              <p role="alert">
+                Access denied. Only active Super Admin, Admin, or Organizer
+                accounts can access private workspaces.
+              </p>
             )}
-            {section !== "recovery" && (
-              <label>
-                Password
-                <input
-                  autoComplete={
-                    section === "login" ? "current-password" : "new-password"
-                  }
-                  name="password"
-                  type="password"
-                  minLength={8}
-                  maxLength={72}
-                  required
-                />
-              </label>
+            {message === "link" && (
+              <p role="alert">
+                This link is invalid or has expired. Request a new recovery
+                link.
+              </p>
             )}
-            {section === "login" ? (
-              <>
-                <Link href="/register">Create account</Link>
-                <Link href="/recovery">Forgot password?</Link>
-              </>
-            ) : (
-              <Link href="/login">Sign in</Link>
-            )}
+            <input type="hidden" name="portal" value={portal} />
+            <label>
+              Email
+              <input autoComplete="email" name="email" type="email" required />
+            </label>
+            <label>
+              Password
+              <input
+                autoComplete="current-password"
+                name="password"
+                type="password"
+                minLength={8}
+                maxLength={72}
+                required
+              />
+            </label>
+            <div className="auth-links">
+              <Link href="/recovery">Forgot password?</Link>
+              <Link href="/">Return to site →</Link>
+            </div>
           </AccountForm>
         </div>
       </Panel>
     );
   }
-  const { data } = await client.auth.getUser();
-  if (!data.user) redirect("/login");
-  const id = data.user.id;
+
+  if (section === "recovery") {
+    return (
+      <Panel title="Recover staff password">
+        <div className="grid2 feature">
+          <img
+            className="b"
+            src="/b9.webp"
+            alt="Esports competitors on a tournament stage"
+          />
+          <AccountForm action="recovery" label="Send recovery link">
+            <div className="auth-brand">
+              <img
+                src="/logo-mark.webp"
+                alt=""
+                width={452}
+                height={512}
+                aria-hidden
+              />
+              <span>Legacy Esports</span>
+            </div>
+            <p className="portal-note">
+              Enter your authorized Super Admin, Admin, or Organizer email to
+              receive a password recovery link.
+            </p>
+            {!client && (
+              <p role="status" className="account-notice">
+                Connect Supabase in apps/web/.env.local to enable password
+                recovery.
+              </p>
+            )}
+            <label>
+              Staff email
+              <input autoComplete="email" name="email" type="email" required />
+            </label>
+            <Link href="/login">Back to Staff Login</Link>
+          </AccountForm>
+        </div>
+      </Panel>
+    );
+  }
+
+  if (!client) {
+    return (
+      <Panel title="Private workspace">
+        <div className="account-lockup">
+          <img
+            src="/logo.webp"
+            alt="The Legacy Esports"
+            width={1024}
+            height={967}
+            className="brand-showcase"
+          />
+          <div>
+            <p role="status">
+              This private workspace is restricted to authorized Super Admin,
+              Admin, and Organizer accounts.
+            </p>
+            <div className="actions">
+              <Link className="btn" href="/login">
+                Staff Login
+              </Link>
+              <Link href="/">Return to Legacy Esports →</Link>
+            </div>
+          </div>
+        </div>
+      </Panel>
+    );
+  }
+
+  const { user, staff } = await currentStaff(client);
+  if (!user) redirect(authRoutes.has(section) ? "/recovery" : "/login");
+  if (!staff) {
+    await client.auth.signOut({ scope: "local" });
+    redirect("/login?message=denied");
+  }
+
+  if (section === "reset-password") {
+    return (
+      <Panel title="Change password" path="/reset-password" staff={staff}>
+        <div className="account-tile">
+          <AccountForm action="reset-password" label="Save new password">
+            <label>
+              New password
+              <input
+                autoComplete="new-password"
+                name="password"
+                type="password"
+                minLength={8}
+                maxLength={72}
+                required
+              />
+            </label>
+          </AccountForm>
+        </div>
+      </Panel>
+    );
+  }
+
+  if (section === "dashboard") redirect(homeForRole(staff.role));
+
+  const fullPath = "/" + path.join("/");
+  const title =
+    section === "super-admin"
+      ? "Super Admin Dashboard"
+      : section === "admin"
+        ? "Admin Dashboard"
+        : tab === "players"
+          ? "Manage Players"
+          : tab === "squads"
+            ? "Manage Squads"
+            : tab === "tournaments"
+              ? "Manage Tournaments"
+              : "Organizer Dashboard";
+
   return (
-    <Panel title={title} path={"/" + path.join("/")}>
-      {section !== "dashboard" ? (
-        <Workspace
-          client={client}
-          id={id}
-          kind={section as keyof typeof workspaces}
-        />
-      ) : tab === "profile" ? (
-        <PlayerEditor client={client} id={id} saved={saved} />
-      ) : tab === "squad" ? (
-        <SquadEditor client={client} id={id} saved={saved} />
+    <Panel title={title} path={fullPath} staff={staff}>
+      {section === "super-admin" ? (
+        <SuperAdminWorkspace client={client} staff={staff} saved={saved} />
+      ) : section === "admin" ? (
+        <AdminWorkspace client={client} staff={staff} saved={saved} />
+      ) : tab === "players" ? (
+        <PlayersWorkspace client={client} saved={saved} />
+      ) : tab === "squads" ? (
+        <SquadsWorkspace client={client} saved={saved} />
+      ) : tab === "tournaments" ? (
+        <TournamentsWorkspace client={client} staff={staff} saved={saved} />
       ) : (
-        <Overview client={client} id={id} />
+        <OrganizerOverview client={client} staff={staff} saved={saved} />
       )}
     </Panel>
   );
@@ -810,7 +1247,7 @@ export async function PublicDirectory({
                     ? item.role
                     : "tag" in item
                       ? item.tag
-                      : "MLBB"}
+                      : "Organizer"}
                 </small>
               </Link>
             ))}
@@ -839,8 +1276,8 @@ export async function PublicDirectory({
         {"ign" in data
           ? data.ign + " · " + data.role
           : "tag" in data
-            ? data.tag + " · MLBB"
-            : "MLBB organizer"}
+            ? data.tag
+            : "Official organizer"}
       </p>
       {data.bio && <p>{data.bio}</p>}
       {"tag" in data && <PublicRoster client={client} id={data.id} />}
@@ -848,7 +1285,14 @@ export async function PublicDirectory({
     </Panel>
   );
 }
-async function PublicRoster({ client, id }: { client: Client; id: string }) {
+
+async function PublicRoster({
+  client,
+  id,
+}: {
+  client: SupabaseClient;
+  id: string;
+}) {
   const { data, error } = await client
     .from("squad_memberships")
     .select("role,slot,player_profiles(*)")
@@ -872,7 +1316,14 @@ async function PublicRoster({ client, id }: { client: Client; id: string }) {
     </>
   );
 }
-async function CurrentSquad({ client, id }: { client: Client; id: string }) {
+
+async function CurrentSquad({
+  client,
+  id,
+}: {
+  client: SupabaseClient;
+  id: string;
+}) {
   const { data, error } = await client
     .from("squad_memberships")
     .select("squads(name,slug)")
@@ -887,37 +1338,5 @@ async function CurrentSquad({ client, id }: { client: Client; id: string }) {
         <Link href={"/squads/" + data.squads.slug}>{data.squads.name}</Link>
       </p>
     )
-  );
-}
-
-function OrganizationTools({ org }: { org: Org }) {
-  return (
-    <details>
-      <summary>Manage organization</summary>
-      <AccountForm action="organization" label="Save organization">
-        <input type="hidden" name="org" value={org.id} />
-        <input type="hidden" name="operation" value="edit" />
-        <Line name="target" label="Organization name" value={org.name} />
-        <Bio value={org.bio} />
-      </AccountForm>
-      <AccountForm action="organization" label="Assign staff role">
-        <input type="hidden" name="org" value={org.id} />
-        <input type="hidden" name="operation" value="assign" />
-        <Line name="target" label="Player URL handle" max={30} />
-        <label>
-          Organization role
-          <select name="role">
-            <option value="admin">Administrator</option>
-            <option value="tournament_admin">Tournament administrator</option>
-            <option value="referee">Referee</option>
-          </select>
-        </label>
-      </AccountForm>
-      <AccountForm action="organization" label="Revoke staff role">
-        <input type="hidden" name="org" value={org.id} />
-        <input type="hidden" name="operation" value="revoke" />
-        <Line name="target" label="Player URL handle" max={30} />
-      </AccountForm>
-    </details>
   );
 }

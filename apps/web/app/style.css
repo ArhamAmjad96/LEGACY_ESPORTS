@@ -1946,6 +1946,137 @@ main > .section:first-child:not(.account) {
 .roster .account-tools form {
   padding: 12px;
 }
+.portal-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.account-form .portal-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  padding: 10px 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.account-form .portal-tab:hover {
+  color: var(--foreground);
+  border-color: var(--border-hover);
+}
+.account-form .portal-tab.active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.portal-note {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--foreground-secondary);
+}
+.account-notice {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  color: var(--foreground);
+}
+.auth-links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  font-size: 14px;
+}
+.staff-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px 10px 14px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--primary);
+  border: 1px solid var(--border-hover);
+}
+.role-badge.suspended {
+  background: color-mix(in srgb, var(--destructive) 16%, transparent);
+  color: var(--destructive);
+  border-color: color-mix(in srgb, var(--destructive) 40%, transparent);
+}
+.staff-stats {
+  margin-bottom: 24px;
+}
+.staff-stats .account-tile {
+  margin-bottom: 0;
+  padding: 18px 20px;
+}
+.staff-stats h3 {
+  margin-top: 6px;
+}
+.staff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.staff-row form {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.account-nav-footer {
+  margin-top: auto;
+  padding-top: 16px;
+}
+.account-nav-footer form {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.audit-list {
+  font-size: 14px;
+  color: var(--foreground-secondary);
+}
+.audit-list li + li {
+  margin-top: 6px;
+}
+@media (max-width: 850px) {
+  .staff-meta {
+    display: none;
+  }
+  .account-nav-footer {
+    margin-top: 0;
+    padding-top: 0;
+    margin-left: auto;
+  }
+}
+@media (max-width: 480px) {
+  .portal-tabs {
+    grid-template-columns: 1fr;
+  }
+}
 /* Nearly solid surfaces where blur is missing. Reduced transparency is not
    handled, because Windows PCs with transparency effects off would lose the look. */
 @supports not (backdrop-filter: blur(1px)) {

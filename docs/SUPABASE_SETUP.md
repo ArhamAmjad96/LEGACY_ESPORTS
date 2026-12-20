@@ -1,33 +1,48 @@
-# Connect a development Supabase project
+# Connect a Supabase project (3-role private staff auth)
 
-1. Use a dedicated Supabase development project. Set Email as an enabled sign-in provider and enable email confirmation. For development email delivery, use your own test inbox or a local Supabase mail catcher.
-2. Copy `apps/web/.env.example` to `apps/web/.env.local`. Fill in the project URL and publishable key from Supabase Connect. Keep the service-role key out of the application. The web app uses the signed-in user's session and PostgreSQL policies.
-3. Set `DATABASE_URL` in your shell to the direct or session-pooled PostgreSQL connection string for that development project. Verify the project reference and run `pnpm.cmd --filter @legacy/database exec prisma migrate deploy`. The versioned SQL migration uses Supabase's existing `auth` schema and API roles. Use a new project or review existing tables before applying. Prisma deploy is the authoritative migration command.
-4. In Supabase Auth URL Configuration set Site URL to `http://127.0.0.1:3100`. Allow `http://127.0.0.1:3100/auth/confirm` and `http://127.0.0.1:3100/auth/confirm?type=recovery` as redirect URLs. Keep `LEGACY_SITE_URL` aligned with the browser origin used for login.
-5. In the Supabase email templates, use these anchor targets. Token-hash links also support opening the email on a different device.
-   - Confirm signup — `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
+Legacy Esports has **no public player or squad self-registration**. Only three staff roles can sign in via `/login`: **Super Admin** (1 active account), **Admin**, and **Organizer**.
+
+## 1. Create and configure the Supabase project
+1. Create a Supabase project. Enable **Email** under **Authentication → Providers**, and disable public signups (**Authentication → Providers → Email → disable "Allow new users to sign up"** or manage users strictly from **Authentication → Users**).
+2. Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `LEGACY_SITE_URL=http://127.0.0.1:3100`. Never put the service-role key or `DATABASE_URL` inside the web app.
+3. Set `DATABASE_URL` in your local shell to the direct or session-pooled PostgreSQL connection string and run:
+   ```powershell
+   pnpm.cmd --filter @legacy/database exec prisma migrate deploy
+   ```
+4. In **Supabase → Authentication → URL Configuration**, set **Site URL** to `http://127.0.0.1:3100` (or your live Vercel URL) and allow:
+   - `<origin>/auth/confirm`
+   - `<origin>/auth/confirm?type=recovery`
+   - `<origin>/auth/confirm?type=invite`
+5. In Supabase email templates, use token-hash links:
+   - Invite user — `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
    - Reset password — `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
-6. Restart the web app. Register two test accounts, confirm them, and create MLBB profiles with distinct player and server IDs. Create a squad as the first user and invite the second by handle. Accept from the second dashboard. Check the public squad page in a signed-out browser. Verify password recovery and sign-out with your test inbox.
 
-The platform administrator role is provisioned by a trusted Supabase operator. Insert the verified user's Supabase UUID into `public.platform_staff` with role `super_admin` or `staff` through the development database console. Organization owners assign scoped staff roles from the organizer dashboard.
+## 2. Provision your single Super Admin account
+1. In **Supabase → Authentication → Users**, create your owner account (email + password, email confirmed) and copy its **User UID**.
+2. In the Supabase **SQL Editor**, insert your account as the single `super_admin`:
+   ```sql
+   insert into public.staff_accounts (user_id, email, display_name, role)
+   values ('<YOUR-SUPABASE-USER-UUID>', '<your-email>', '<Your Name>', 'super_admin');
+   ```
+   *(The database enforces a partial unique index `one_active_super_admin` so only one active Super Admin can exist.)*
+3. Restart the web app and sign in at `/login?role=super_admin` → you'll land on `/super-admin`.
 
-Fictional homepage and competition fixtures are disabled by default when Supabase is configured. You can explicitly opt in on a local environment with `LEGACY_DEMO=1`. The player, squad and organization directories use live records whenever Supabase is configured.
+## 3. Adding Admins and Organizers
+1. Create the person's login in **Supabase → Authentication → Users** (or send them an invite from Supabase Auth) and copy their **User UID**.
+2. Sign in to `/super-admin` (to add **Admins** or **Organizers**) or `/admin` (to add **Organizers**), paste their UUID, email, and display name, and save.
+3. They can then sign in at `/login?role=admin` or `/login?role=organizer`. You can suspend, unsuspend, or revoke their access at any time from the dashboard — suspension immediately locks them out at both the session guard and PostgreSQL RLS layers.
 
-## Vercel environment variables
+## 4. Vercel environment variables
 
-The site runs on Vercel without any variables. It shows the demo content, login and registration say that accounts aren't connected, and dashboards stay locked. A Supabase address that isn't a full `https://` URL is ignored in the same way, and the server log names the variable to fix.
-
-Once the Supabase project is ready, add these under Settings → Environment Variables for Production, then create a new deployment. The `NEXT_PUBLIC_` values are built into the site, so an existing deployment does not pick them up.
+The site runs on Vercel without any variables (public demo mode; `/login` previews the 3 portals while private workspaces stay locked). Once Supabase is ready, add these under **Settings → Environment Variables** (Production) and redeploy:
 
 | Name | Value |
 | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | The project URL, such as `https://your-project.supabase.co`. No quotes, and not the dashboard address. |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | The publishable key, which starts with `sb_publishable_`. Never the secret or service-role key. |
-| `LEGACY_SITE_URL` | The live site address with `https://` and no slash at the end. Account emails link to it. |
-| `LEGACY_DEMO` | Optional. `1` keeps the sample tournaments visible after Supabase is connected. |
+| `NEXT_PUBLIC_SUPABASE_URL` | Full project URL, e.g. `https://your-project.supabase.co` (no quotes, not the dashboard URL). |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key starting with `sb_publishable_`. Never the secret/service-role key. |
+| `LEGACY_SITE_URL` | Live site address with `https://` and no trailing slash. |
+| `LEGACY_DEMO` | Optional. `1` keeps sample demo content visible alongside Supabase. |
 
-Add the live address and its `/auth/confirm` page to the Supabase Site URL and redirect URLs as in step 4. Never put `DATABASE_URL` on the web project, because the site does not use it.
+Never put `DATABASE_URL` on Vercel.
 
-Run `node tests/accounts-db.mjs` for the isolated PostgreSQL migration and access checks. This test simulates Supabase database roles and does not contact a project or send email.
-
-See [Supabase's Next.js Auth guide](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs).
+Run `node tests/accounts-db.mjs` for isolated local PostgreSQL verification of the 3-role hierarchy, suspension lockout, private data isolation, and visitor read-only access.

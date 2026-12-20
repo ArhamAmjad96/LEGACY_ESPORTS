@@ -1,8 +1,8 @@
 # Progress
 
-Phase 1B implementation includes Supabase email login, registration, verification, password recovery, protected dashboards, editable MLBB player profiles, private game identifiers, live public directories, squad creation, roster management and organization staffing.
+Phase 1B authentication and authorization now uses a private 3-role model (**Super Admin**, **Admin**, **Organizer**) with no public player or squad registration. Visitors browse the public site read-only without a header Sign In link, while authorized staff sign in through the 3-portal login at `/login` (linked discreetly from the footer).
 
-The player and squad dashboards use persistent records. Organizer, tournament, referee and admin dashboards use scoped assignments. Tournament management and match assignments begin in Phase 2. Profile and squad media uploads, account claiming and account suspension controls remain open.
+Super Admin (strictly one active account enforced in PostgreSQL) manages Admins, Organizers, suspensions, and audit logs at `/super-admin`; Admins manage Organizers and operations at `/admin`; Organizers add and manage players (with private game IDs and contact notes), squads, rosters, organizations, and draft/published tournaments at `/organizer`.
 
 The local PostgreSQL migration and access checks pass. Live Supabase setup and email verification await a development project. See [Supabase setup](SUPABASE_SETUP.md).
 
