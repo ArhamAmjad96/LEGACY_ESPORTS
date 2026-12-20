@@ -1,60 +1,14 @@
-import type { supabase } from "./supabase";
+import { cache } from "react";
+import { hasAuthCookie, supabase } from "./supabase";
+import type { StaffAccount } from "./roles";
 
-export type StaffRole = "super_admin" | "admin" | "organizer";
-export type StaffAccount = {
-  user_id: string;
-  email: string;
-  display_name: string;
-  role: StaffRole;
-  suspended: boolean;
-  created_at: string;
-};
+export * from "./roles";
 export type SupabaseClient = NonNullable<Awaited<ReturnType<typeof supabase>>>;
 
-export const staffPortals: Record<
-  StaffRole,
-  { label: string; heading: string; note: string; home: string }
-> = {
-  super_admin: {
-    label: "Super Admin",
-    heading: "Super Admin sign in",
-    note: "Owner access for platform administration, admins, organizers, and audit logs.",
-    home: "/super-admin",
-  },
-  admin: {
-    label: "Admin",
-    heading: "Admin sign in",
-    note: "Platform admin access to manage organizers, tournaments, squads, and players.",
-    home: "/admin",
-  },
-  organizer: {
-    label: "Organizer",
-    heading: "Organizer sign in",
-    note: "Organizer workspace to add and manage players, squads, and tournaments.",
-    home: "/organizer",
-  },
-};
-
-export function parsePortal(value?: string | null): StaffRole {
-  if (value === "super_admin" || value === "admin" || value === "organizer")
-    return value;
-  return "organizer";
-}
-
-export function homeForRole(role: StaffRole) {
-  return staffPortals[role].home;
-}
-
-export function roleLabel(role: StaffRole) {
-  return staffPortals[role].label;
-}
-
-export function canAccess(role: StaffRole, required: StaffRole) {
-  if (required === "super_admin") return role === "super_admin";
-  if (required === "admin") return role === "super_admin" || role === "admin";
-  return true;
-}
-
+/**
+ * Strict live auth check for Server Actions and auth callbacks.
+ * Validates the session against Supabase Auth and verifies an active staff row.
+ */
 export async function currentStaff(client: SupabaseClient | null) {
   if (!client) return { user: null, staff: null as StaffAccount | null };
   const { data } = await client.auth.getUser();
@@ -68,3 +22,35 @@ export async function currentStaff(client: SupabaseClient | null) {
     return { user: data.user, staff: null as StaffAccount | null };
   return { user: data.user, staff: result.data };
 }
+
+/**
+ * Fast, request-memoized staff lookup for Server Component page renders.
+ * Skips Supabase when no session cookie exists, verifies JWT locally via JWKS
+ * getClaims(), and runs at most one staff_accounts query per request.
+ */
+export const getRequestStaff = cache(async () => {
+  const client = await supabase();
+  if (!client || !(await hasAuthCookie()))
+    return {
+      client,
+      userId: null as string | null,
+      staff: null as StaffAccount | null,
+    };
+  const { data, error } = await client.auth.getClaims();
+  const userId =
+    !error && typeof data?.claims?.sub === "string" ? data.claims.sub : null;
+  if (!userId)
+    return {
+      client,
+      userId: null as string | null,
+      staff: null as StaffAccount | null,
+    };
+  const result = await client
+    .from("staff_accounts")
+    .select("user_id,email,display_name,role,suspended,created_at")
+    .eq("user_id", userId)
+    .maybeSingle<StaffAccount>();
+  if (result.error || !result.data || result.data.suspended)
+    return { client, userId, staff: null as StaffAccount | null };
+  return { client, userId, staff: result.data };
+});

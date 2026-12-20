@@ -6,6 +6,11 @@ export async function proxy(request: NextRequest) {
   const config = supabaseConfig();
   let response = NextResponse.next({ request });
   if (!config) return response;
+  // Visitors without a Supabase session cookie skip auth checks completely.
+  const hasSession = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+  if (!hasSession) return response;
   const client = createServerClient(config.url, config.key, {
     cookies: {
       getAll: () => request.cookies.getAll(),

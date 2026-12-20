@@ -19,3 +19,7 @@ Use the semantic tokens in apps/web/app/style.css, such as --card and --primary,
 - The background never takes clicks. Pulses skip the header, links, buttons and forms.
 - The homepage hero is centered and has no photo, card or panel behind it. "Compete. Organize." and "Build your" are white, and the emerald word cycles through "legacy.", "passion.", "future." and "story." (static "legacy." under reduced motion).
 - Keep reduced motion, the no-WebGL fallback and the lighter phone settings working. See docs/MOTION_SYSTEM.md.
+
+## Performance
+
+- Keep every page and dashboard transition fast. Avoid sequential Supabase round-trips: use React `cache()` and `getRequestStaff()` (`getClaims()` via local JWKS) on page renders, reserve `getUser()` for write actions, skip Supabase when no `sb-` session cookie is present, run independent queries in parallel, stream heavy dashboard data inside `<Suspense>`, and keep Vercel Functions pinned close to users (`bom1` in `apps/web/vercel.json`).

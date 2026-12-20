@@ -1,8 +1,9 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
   canAccess,
-  currentStaff,
+  getRequestStaff,
   homeForRole,
   parsePortal,
   roleLabel,
@@ -13,6 +14,7 @@ import {
 } from "../../lib/staff";
 import { supabase } from "../../lib/supabase";
 import { AccountForm } from "./form";
+import { DashboardLink } from "./nav-link";
 
 type Profile = {
   id: string;
@@ -135,13 +137,9 @@ function DashboardNav({ path, staff }: { path: string; staff: StaffAccount }) {
         <span className="role-badge">{roleLabel(staff.role)}</span>
       </div>
       {links.map(([label, href]) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={path === href ? "page" : undefined}
-        >
+        <DashboardLink key={href} href={href} active={path === href}>
           {label}
-        </Link>
+        </DashboardLink>
       ))}
       <div className="account-nav-footer">
         <AccountForm action="logout" label="Sign out" />
@@ -200,6 +198,25 @@ function DataError() {
       Could not load private data. Check your Supabase connection and database
       migration, then try again.
     </p>
+  );
+}
+
+function WorkspaceSkeleton() {
+  return (
+    <div
+      className="workspace-skeleton"
+      role="status"
+      aria-label="Loading workspace"
+    >
+      <div className="grid3 staff-stats">
+        <div className="skeleton sk-card" />
+        <div className="skeleton sk-card" />
+        <div className="skeleton sk-card" />
+      </div>
+      <div className="skeleton sk-panel" />
+      <div className="skeleton sk-row" />
+      <div className="skeleton sk-row" />
+    </div>
   );
 }
 
@@ -953,7 +970,7 @@ export async function AccountView({
   portalParam?: string;
 }) {
   const [section, tab] = path;
-  const client = await supabase();
+  const { client, userId, staff } = await getRequestStaff();
   const portal = parsePortal(portalParam);
 
   const authRoutes = new Set(["login", "recovery", "reset-password"]);
@@ -1124,8 +1141,7 @@ export async function AccountView({
     );
   }
 
-  const { user, staff } = await currentStaff(client);
-  if (!user) redirect(authRoutes.has(section) ? "/recovery" : "/login");
+  if (!userId) redirect(authRoutes.has(section) ? "/recovery" : "/login");
   if (!staff) {
     await client.auth.signOut({ scope: "local" });
     redirect("/login?message=denied");
@@ -1171,19 +1187,21 @@ export async function AccountView({
 
   return (
     <Panel title={title} path={fullPath} staff={staff}>
-      {section === "super-admin" ? (
-        <SuperAdminWorkspace client={client} staff={staff} saved={saved} />
-      ) : section === "admin" ? (
-        <AdminWorkspace client={client} staff={staff} saved={saved} />
-      ) : tab === "players" ? (
-        <PlayersWorkspace client={client} saved={saved} />
-      ) : tab === "squads" ? (
-        <SquadsWorkspace client={client} saved={saved} />
-      ) : tab === "tournaments" ? (
-        <TournamentsWorkspace client={client} staff={staff} saved={saved} />
-      ) : (
-        <OrganizerOverview client={client} staff={staff} saved={saved} />
-      )}
+      <Suspense fallback={<WorkspaceSkeleton />}>
+        {section === "super-admin" ? (
+          <SuperAdminWorkspace client={client} staff={staff} saved={saved} />
+        ) : section === "admin" ? (
+          <AdminWorkspace client={client} staff={staff} saved={saved} />
+        ) : tab === "players" ? (
+          <PlayersWorkspace client={client} saved={saved} />
+        ) : tab === "squads" ? (
+          <SquadsWorkspace client={client} saved={saved} />
+        ) : tab === "tournaments" ? (
+          <TournamentsWorkspace client={client} staff={staff} saved={saved} />
+        ) : (
+          <OrganizerOverview client={client} staff={staff} saved={saved} />
+        )}
+      </Suspense>
     </Panel>
   );
 }

@@ -35,7 +35,7 @@ import {
 } from "./demo";
 import { Hero } from "./hero";
 import { SiteSearch } from "./search";
-import { homeForRole, roleLabel, type StaffRole } from "../lib/staff";
+import { homeForRole, roleLabel, type StaffRole } from "../lib/roles";
 const Today = createContext("");
 function Brand({ full = false }: { full?: boolean }) {
   if (full)
@@ -1016,7 +1016,7 @@ export default function Site({
   return (
     <Today.Provider value={today}>
       <Nav staffRole={staffRole} />
-      <main key={path}>
+      <main>
         {children ??
           (!kind ? (
             demo ? (

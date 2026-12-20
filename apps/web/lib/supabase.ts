@@ -1,8 +1,14 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { supabaseConfig } from "./supabase-config";
 
-export async function supabase() {
+export const hasAuthCookie = cache(async () => {
+  const jar = await cookies();
+  return jar.getAll().some((cookie) => cookie.name.startsWith("sb-"));
+});
+
+export const supabase = cache(async () => {
   const config = supabaseConfig();
   if (!config) return null;
   const jar = await cookies();
@@ -19,4 +25,4 @@ export async function supabase() {
       },
     },
   });
-}
+});

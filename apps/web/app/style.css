@@ -2062,6 +2062,43 @@ main > .section:first-child:not(.account) {
 .audit-list li + li {
   margin-top: 6px;
 }
+.route-loading {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+}
+.route-loading-bar {
+  width: 40%;
+  height: 100%;
+  background: var(--primary);
+  animation: route-slide 0.9s var(--ease) infinite;
+}
+@keyframes route-slide {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+.workspace-skeleton {
+  display: grid;
+  gap: 16px;
+}
+.sk-card {
+  height: 92px;
+}
+.sk-panel {
+  height: 220px;
+}
+.sk-row {
+  height: 68px;
+}
 @media (max-width: 850px) {
   .staff-meta {
     display: none;

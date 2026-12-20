@@ -1,7 +1,6 @@
 import Site from "../site";
 import { AccountView, PublicDirectory } from "../account/views";
-import { currentStaff } from "../../lib/staff";
-import { supabase } from "../../lib/supabase";
+import { getRequestStaff } from "../../lib/staff";
 import { supabaseConfig } from "../../lib/supabase-config";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +29,7 @@ export default async function Page({
   const demo =
     process.env.LEGACY_DEMO === "1" ||
     (!configured && process.env.LEGACY_DEMO !== "0");
-  const client = await supabase();
-  const { staff } = await currentStaff(client);
+  const { staff } = await getRequestStaff();
   const account = accountRoutes.has(kind);
   const realDirectory = directories.has(kind) && (configured || !demo);
   return (

@@ -1,1 +1,11 @@
-{"name":"@legacy/database","private":true,"dependencies":{"prisma":"6.19.0","@prisma/client":"6.19.0"}}
+{
+  "name": "@legacy/database",
+  "private": true,
+  "prisma": {
+    "schema": "./schema.prisma"
+  },
+  "dependencies": {
+    "prisma": "6.19.0",
+    "@prisma/client": "6.19.0"
+  }
+}
