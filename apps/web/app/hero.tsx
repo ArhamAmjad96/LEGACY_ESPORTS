@@ -33,6 +33,53 @@ function Reveal({
   );
 }
 const words = ["legacy.", "passion.", "future.", "story."] as const;
+const dailyQuotes = [
+  "Play with purpose, win with honor",
+  "Discipline beats talent every day",
+  "Every match writes your legacy",
+  "Pressure creates true champions",
+  "Outwork yesterday, own today",
+  "Great squads rise together",
+  "Respect all, fear none",
+  "One team, one vision, one goal",
+  "Earn every victory on the stage",
+  "Stay humble, stay hungry",
+  "Legends never settle for average",
+  "Turn every setback into fuel",
+  "Practice like you are behind",
+  "Trust your squad, win the moment",
+  "Consistency builds dynasties",
+  "Focus louder than the crowd",
+  "No shortcuts to the top",
+  "Victory favors the prepared",
+  "Leave everything in the arena",
+  "Play smart, strike fast",
+  "Small edges win big finals",
+  "Keep your cool under fire",
+  "Train hard, compete harder",
+  "Greatness is built match by match",
+  "Step up when the match counts",
+] as const;
+const quoteOffset = 1;
+function quoteOfTheDay(today?: string) {
+  const stamp = today ? new Date(today) : new Date();
+  const valid = Number.isNaN(stamp.getTime()) ? new Date() : stamp;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+  }).formatToParts(valid);
+  const part = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const day =
+    Math.floor(
+      Date.UTC(part("year"), part("month") - 1, part("day")) / 86_400_000,
+    ) + quoteOffset;
+  return dailyQuotes[
+    ((day % dailyQuotes.length) + dailyQuotes.length) % dailyQuotes.length
+  ];
+}
 function Headline() {
   const [turn, setTurn] = useState(0);
   const word = words[turn % words.length];
@@ -86,26 +133,24 @@ function Headline() {
     </h1>
   );
 }
-export function Hero() {
+export function Hero({ today }: { today?: string }) {
+  const quote = quoteOfTheDay(today);
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig reducedMotion="user">
         <section className="hero">
-          <m.div className="eyebrow" {...rise(0.15)}>
-            Mobile Legends: Bang Bang
+          <m.div className="daily-quote" {...rise(0.15)}>
+            <span className="quote-label">Quote of the day</span>
+            <div className="eyebrow">{quote}</div>
           </m.div>
           <Headline />
-          <m.p {...rise(0.6)}>
-            Discover tournaments, build your squad and make your mark on the
-            competitive scene.
-          </m.p>
           <div className="cta">
-            <m.div {...rise(0.75)}>
+            <m.div {...rise(0.62)}>
               <Link className="btn" href="/tournaments">
                 Explore Tournaments <ArrowRight size={19} />
               </Link>
             </m.div>
-            <m.div {...rise(0.83)}>
+            <m.div {...rise(0.7)}>
               <Link className="btn outline" href="/host">
                 <Trophy size={18} /> Host a Tournament
               </Link>
@@ -116,7 +161,7 @@ export function Hero() {
             aria-label="Scroll to the next section"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.7, delay: 0.9, ease }}
+            transition={{ duration: 0.7, delay: 0.78, ease }}
             onClick={(e) =>
               e.currentTarget.parentElement?.nextElementSibling?.scrollIntoView(
                 {

@@ -542,9 +542,10 @@ function Community() {
   );
 }
 function LiveHome() {
+  const today = useContext(Today);
   return (
     <>
-      <Hero />
+      <Hero today={today} />
       <Marquee />
       <Section title="Host a tournament">
         <Host />
@@ -556,9 +557,10 @@ function LiveHome() {
   );
 }
 function Home() {
+  const today = useContext(Today);
   return (
     <>
-      <Hero />
+      <Hero today={today} />
       <Marquee />
       <Section title="Featured tournaments" link="tournaments">
         <Events home />

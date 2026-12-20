@@ -2,7 +2,7 @@
 
 Lenis runs on fine pointers with normal motion preferences. Mobile uses native scrolling. HTML anchors retain their targets. CSS controls the drawer, sticky header, hover feedback and scroll reveals. Check reduced motion and keyboard behavior when changing transitions.
 
-The hero enters once per page load with Motion for React, on cubic-bezier(0.22, 1, 0.36, 1). The small line starts at 150ms, "Compete. Organize." slides up from behind a mask at 300ms, "Build your" follows at 450ms, the description at 600ms, the buttons at 750 and 830ms and the scroll arrow at 900ms. Scrolling back does not replay it. The code is in apps/web/app/hero.tsx.
+The hero enters once per page load with Motion for React, on cubic-bezier(0.22, 1, 0.36, 1). The quote of the day starts at 150ms, "Compete. Organize." slides up from behind a mask at 300ms, "Build your" follows at 450ms, the buttons at 620 and 700ms and the scroll arrow at 780ms. Scrolling back does not replay it. The code is in apps/web/app/hero.tsx.
 
 "Compete. Organize." and "Build your" are white, and the final emerald word cycles through "legacy.", "passion.", "future." and "story." inside a fixed-width slot sized to the widest word so "Build your" never shifts. Its letters strike in (starting at 500ms on first load, immediately on swaps), run a fast wobble and white shine, then lift out to trigger the next word. It has no glow. Each letter's --step sets its delay. Screen readers get the plain word "legacy." from a hidden copy. With reduced motion the slot collapses and "legacy." stays static in plain emerald.
 
