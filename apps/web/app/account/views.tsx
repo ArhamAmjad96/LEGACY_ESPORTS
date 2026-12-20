@@ -178,6 +178,16 @@ function RosterForm({
 function DashboardNav({ path }: { path: string }) {
   return (
     <nav className="account-nav" aria-label="Dashboard">
+      <Link href="/" className="account-brand">
+        <img
+          src="/logo-mark.webp"
+          alt=""
+          width={452}
+          height={512}
+          aria-hidden
+        />
+        <span>Legacy Esports</span>
+      </Link>
       {[
         ["Overview", "/dashboard"],
         ["Player profile", "/dashboard/profile"],
@@ -629,12 +639,23 @@ export async function AccountView({
   if (!client)
     return (
       <Panel title={title}>
-        <p role="status">
-          {authTitles[section]
-            ? "Accounts aren’t connected yet. Sign-in and registration will open once they are."
-            : "Accounts aren’t connected yet, so this page is locked. It will need a signed-in account."}
-        </p>
-        <Link href="/">Return to Legacy Esports →</Link>
+        <div className="account-lockup">
+          <img
+            src="/logo.webp"
+            alt="The Legacy Esports"
+            width={1024}
+            height={967}
+            className="brand-showcase"
+          />
+          <div>
+            <p role="status">
+              {authTitles[section]
+                ? "Accounts aren’t connected yet. Sign-in and registration will open once they are."
+                : "Accounts aren’t connected yet, so this page is locked. It will need a signed-in account."}
+            </p>
+            <Link href="/">Return to Legacy Esports →</Link>
+          </div>
+        </div>
       </Panel>
     );
   if (authTitles[section]) {
@@ -654,6 +675,16 @@ export async function AccountView({
             action={section}
             label={section === "recovery" ? "Send recovery link" : title}
           >
+            <div className="auth-brand">
+              <img
+                src="/logo-mark.webp"
+                alt=""
+                width={452}
+                height={512}
+                aria-hidden
+              />
+              <span>Legacy Esports</span>
+            </div>
             {message === "link" && (
               <p role="alert">
                 This link is invalid or has expired. Request a new link.

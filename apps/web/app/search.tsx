@@ -214,7 +214,15 @@ export function SiteSearch({
                         href={"/" + kind + "/" + item.id}
                       >
                         {item.image ? (
-                          <img src={item.image} alt="" />
+                          <img
+                            src={item.image}
+                            alt=""
+                            className={
+                              item.image.includes("logo")
+                                ? "search-logo"
+                                : undefined
+                            }
+                          />
                         ) : (
                           <span className="search-icon">
                             <Icon size={18} />

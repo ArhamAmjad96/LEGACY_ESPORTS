@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, Trophy } from "lucide-react";
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
@@ -31,7 +32,12 @@ function Reveal({
     </span>
   );
 }
+const words = ["legacy.", "passion.", "future.", "story."] as const;
 function Headline() {
+  const [turn, setTurn] = useState(0);
+  const word = words[turn % words.length];
+  const letters = [...word];
+  const enter = turn === 0 ? "0.5s" : "0s";
   return (
     <h1>
       <span className="line">
@@ -40,19 +46,41 @@ function Headline() {
           <span className="word">Organize.</span>
         </Reveal>
       </span>{" "}
-      <span className="line accent">
+      <span className="line">
         <Reveal delay={0.45}>Build your</Reveal>{" "}
         <span className="sr-only">legacy.</span>
-        <span className="legacy" aria-hidden>
-          {[..."legacy."].map((letter, step) => (
-            <span
-              className="letter"
-              key={step}
-              style={{ "--step": step } as React.CSSProperties}
-            >
-              {letter}
+        <span className="word-slot accent" aria-hidden>
+          {words.map((sizer) => (
+            <span className="word-sizer" key={sizer}>
+              {[...sizer].map((letter, step) => (
+                <span className="word-char" key={step}>
+                  {letter}
+                </span>
+              ))}
             </span>
           ))}
+          <span
+            className="legacy"
+            key={turn}
+            style={{ "--enter": enter } as React.CSSProperties}
+          >
+            {letters.map((letter, step) => (
+              <span
+                className="letter"
+                key={step}
+                style={{ "--step": step } as React.CSSProperties}
+                onAnimationEnd={
+                  step === letters.length - 1
+                    ? (e) => {
+                        if (e.animationName === "leave") setTurn((n) => n + 1);
+                      }
+                    : undefined
+                }
+              >
+                {letter}
+              </span>
+            ))}
+          </span>
         </span>
       </span>
     </h1>

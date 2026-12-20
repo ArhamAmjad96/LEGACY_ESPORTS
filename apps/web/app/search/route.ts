@@ -21,6 +21,7 @@ const fixtures: Record<string, Result[]> = {
       name,
       id: slug(name),
       note: hosted + (hosted === 1 ? " tournament" : " tournaments"),
+      ...(name === "Legacy Esports" ? { image: "/logo-mark.webp" } : {}),
     };
   }),
   players: players.map((name, i) => ({

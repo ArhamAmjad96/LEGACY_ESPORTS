@@ -17,5 +17,5 @@ Use the semantic tokens in apps/web/app/style.css, such as --card and --primary,
 - One GhostFibers animation runs behind the whole site. It is mounted once, through apps/web/components/effects/GlobalGhostFibers.tsx in the root layout. Never add a second one or mount it in a page, and keep it outside any element that scrolls or transforms.
 - Leave page wrappers and sections transparent so it stays visible. Separate sections with spacing, headings and the thin divider. Put content that needs a surface on a translucent token such as --card or --panel.
 - The background never takes clicks. Pulses skip the header, links, buttons and forms.
-- The homepage hero is centered and has no photo, card or panel behind it. "Compete. Organize." is white and "Build your legacy." is emerald.
+- The homepage hero is centered and has no photo, card or panel behind it. "Compete. Organize." and "Build your" are white, and the emerald word cycles through "legacy.", "passion.", "future." and "story." (static "legacy." under reduced motion).
 - Keep reduced motion, the no-WebGL fallback and the lighter phone settings working. See docs/MOTION_SYSTEM.md.

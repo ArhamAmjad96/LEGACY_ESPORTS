@@ -6,14 +6,10 @@ import {
   ArrowUpRight,
   ArrowRight,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Menu,
   X,
   Trophy,
-  Play,
   Radio,
-  CalendarDays,
   Users,
   Medal,
   Shield,
@@ -40,15 +36,29 @@ import {
 import { Hero } from "./hero";
 import { SiteSearch } from "./search";
 const Today = createContext("");
-function Brand() {
+function Brand({ full = false }: { full?: boolean }) {
+  if (full)
+    return (
+      <Link href="/" className="brand brand-lockup">
+        <img
+          src="/logo.webp"
+          alt="The Legacy Esports"
+          width={1024}
+          height={967}
+          className="brand-full"
+        />
+      </Link>
+    );
   return (
     <Link href="/" className="brand">
-      <svg viewBox="0 0 58 48" width="49" aria-hidden>
-        <path
-          fill="currentColor"
-          d="M21 2H39L17 36L55 27L48 41L0 47ZM41 8H51L39 26L26 29Z"
-        />
-      </svg>
+      <img
+        src="/logo-mark.webp"
+        alt=""
+        width={452}
+        height={512}
+        className="brand-mark"
+        aria-hidden
+      />
       LEGACY ESPORTS
     </Link>
   );
@@ -188,53 +198,48 @@ function Picture({ type = "s", i }: { type?: string; i: number }) {
     />
   );
 }
-function Strip() {
-  const [n, set] = useState(0);
-  const i = [0, 0, 4][n],
-    end = n === 2;
+const marqueeItems = [
+  "Legacy Esports",
+  "Compete. Organize. Build Your Legacy.",
+  "Verified Competitive Squads",
+  "Official Tournament Brackets",
+  "Live Match Schedules & Standings",
+  "Player & Squad Rankings",
+  "Host Your Own Tournament",
+  "Hall of Fame & Achievements",
+];
+function Marquee() {
   return (
-    <div className="strip">
-      <div className="status">
-        <b>
-          <Radio size={20} />
-          {end ? "FINAL" : n === 1 ? "UP NEXT" : "LIVE NOW"}
-        </b>
-        <small>
-          {events[i].name} · {end ? "Final" : "Semifinal " + (n + 1)}
-        </small>
-      </div>
-      <div className="duel" aria-live="polite">
-        {
-          <>
-            {squads[n === 1 ? 2 : 0]}
-            <Picture i={n === 1 ? 2 : 0} />
-            <strong>{["1 : 0", "VS", "2 : 1"][n]}</strong>
-            <Picture i={n === 1 ? 3 : 1} />
-            {squads[n === 1 ? 3 : 1]}
-          </>
-        }
-      </div>
-      <Link
-        className="watch"
-        href={n === 1 ? pathFor(0) + "/schedule" : "/live"}
-      >
-        {n === 1 ? (
-          <CalendarDays size={17} />
-        ) : (
-          <Play size={17} fill="currentColor" />
-        )}
-        {end ? "Replay" : n === 1 ? "9 PM PKT" : "Watch Live"}
-      </Link>
-      <div className="arrows">
-        {[-1, 1].map((d) => (
-          <button
-            key={d}
-            aria-label={d < 0 ? "Previous match" : "Next match"}
-            onClick={() => set((n + d + 3) % 3)}
-          >
-            {d < 0 ? <ChevronLeft /> : <ChevronRight />}
-          </button>
-        ))}
+    <div className="marquee" aria-label="Legacy Esports highlights">
+      <div className="marquee-view">
+        <div className="marquee-track">
+          {[0, 1].map((copy) => (
+            <div
+              className="marquee-group"
+              key={copy}
+              aria-hidden={copy === 1 || undefined}
+            >
+              {marqueeItems.map((item) => (
+                <span className="marquee-item" key={item}>
+                  <span className="marquee-label">
+                    {item === "Legacy Esports" && (
+                      <img
+                        src="/logo-mark.webp"
+                        alt=""
+                        width={452}
+                        height={512}
+                        className="marquee-mark"
+                        aria-hidden
+                      />
+                    )}
+                    <span>{item}</span>
+                  </span>
+                  <span className="marquee-sep" aria-hidden />
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -383,7 +388,18 @@ function Directory({
                 <Picture i={i % 16} />
               )
             ) : kind === "organizations" ? (
-              <Shield />
+              names[i] === "Legacy Esports" ? (
+                <img
+                  className="s org-logo"
+                  loading="lazy"
+                  alt={names[i]}
+                  src="/logo-mark.webp"
+                  width={452}
+                  height={512}
+                />
+              ) : (
+                <Shield />
+              )
             ) : (
               <Picture
                 type={kind === "squads" ? "s" : "b"}
@@ -529,6 +545,7 @@ function LiveHome() {
   return (
     <>
       <Hero />
+      <Marquee />
       <Section title="Host a tournament">
         <Host />
       </Section>
@@ -542,7 +559,7 @@ function Home() {
   return (
     <>
       <Hero />
-      <Strip />
+      <Marquee />
       <Section title="Featured tournaments" link="tournaments">
         <Events home />
       </Section>
@@ -799,7 +816,30 @@ function Content({
       </>
     );
   if (lists[kind] && !id) return <Directory key={q} kind={kind} q={q} />;
-  if (kind === "organizations") return <Events filter={orgs[i]} />;
+  if (kind === "organizations")
+    return (
+      <>
+        {orgs[i] === "Legacy Esports" && (
+          <div className="profile org-profile">
+            <img
+              src="/logo.webp"
+              alt="The Legacy Esports"
+              width={1024}
+              height={967}
+              className="brand-showcase"
+            />
+            <div>
+              <h3>Official MLBB organizer · Pakistan</h3>
+              <p>
+                Verified Mobile Legends: Bang Bang tournaments hosted by Legacy
+                Esports.
+              </p>
+            </div>
+          </div>
+        )}
+        <Events filter={orgs[i]} />
+      </>
+    );
   if (kind === "squads")
     return (
       <>
@@ -877,10 +917,24 @@ function Content({
     );
   if (kind === "about")
     return (
-      <p>
-        Legacy Esports brings Pakistan’s Mobile Legends: Bang Bang players,
-        squads and tournament organizers together.
-      </p>
+      <div className="grid2 feature about-brand">
+        <div className="brand-panel">
+          <img
+            src="/logo.webp"
+            alt="The Legacy Esports"
+            width={1024}
+            height={967}
+            className="brand-showcase"
+          />
+        </div>
+        <div>
+          <h3>Compete. Organize. Build your legacy.</h3>
+          <p>
+            Legacy Esports brings Pakistan’s Mobile Legends: Bang Bang players,
+            squads and tournament organizers together.
+          </p>
+        </div>
+      </div>
     );
   if (kind === "faq")
     return (
@@ -976,7 +1030,7 @@ export default function Site({
           ))}
       </main>
       <footer>
-        <Brand />
+        <Brand full />
         {[
           "about",
           "host",

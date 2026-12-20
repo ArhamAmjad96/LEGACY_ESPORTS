@@ -4,9 +4,11 @@ Lenis runs on fine pointers with normal motion preferences. Mobile uses native s
 
 The hero enters once per page load with Motion for React, on cubic-bezier(0.22, 1, 0.36, 1). The small line starts at 150ms, "Compete. Organize." slides up from behind a mask at 300ms, "Build your" follows at 450ms, the description at 600ms, the buttons at 750 and 830ms and the scroll arrow at 900ms. Scrolling back does not replay it. The code is in apps/web/app/hero.tsx.
 
-"Build your legacy." is emerald. The letters of Legacy fly in from 500ms, then repeat a wave and a white shine. It has no glow. Each letter's --step sets its delay. Screen readers get the plain word from a hidden copy. With reduced motion the word is plain emerald.
+"Compete. Organize." and "Build your" are white, and the final emerald word cycles through "legacy.", "passion.", "future." and "story." inside a fixed-width slot sized to the widest word so "Build your" never shifts. Its letters strike in (starting at 500ms on first load, immediately on swaps), run a fast wobble and white shine, then lift out to trigger the next word. It has no glow. Each letter's --step sets its delay. Screen readers get the plain word "legacy." from a hidden copy. With reduced motion the slot collapses and "legacy." stays static in plain emerald.
 
 Menus, the mobile drawer and search results stay in the page and switch visibility, so closing animates as well as opening. Shared timings are --fast (200ms) for color changes and --medium (240ms) for menus, tabs and underlines, with the --ease curve.
+
+A continuous marquee ticker runs right below the homepage hero using two duplicated groups inside a CSS transform loop (32s linear infinite), pausing on hover and staying still (single copy) with reduced motion.
 
 Headings, cards and rows reveal through CSS view timelines, and the veil over the background fades in on a scroll timeline. Browsers without scroll timelines show the content without these effects. Scroll effects animate translate so hover states keep transform. Keep reveal ranges at 200px or less so content near the page end always finishes.
 

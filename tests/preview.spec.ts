@@ -20,8 +20,8 @@ test("MLBB preview", async ({ page }) => {
       )
       .toBe(width);
   }
-  await page.getByLabel("Next match").click();
-  await expect(page.locator(".duel")).toContainText("Lionheart");
+  await expect(page.locator(".marquee")).toBeVisible();
+  await expect(page.locator(".strip")).toHaveCount(0);
   await page.getByLabel("Toggle navigation").click();
   await page.locator("nav").getByText("Tournaments", { exact: true }).click();
   // The homepage has the same filters, so wait until it is gone.
