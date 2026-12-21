@@ -22,4 +22,4 @@ Use the semantic tokens in apps/web/app/style.css, such as --card and --primary,
 
 ## Performance
 
-- Keep every page and dashboard transition fast. Avoid sequential Supabase round-trips: use React `cache()` and `getRequestStaff()` (`getClaims()` via local JWKS) on page renders, reserve `getUser()` for write actions, skip Supabase when no `sb-` session cookie is present, run independent queries in parallel, stream heavy dashboard data inside `<Suspense>`, and keep Vercel Functions co-located with the Supabase region (`dub1` in `apps/web/vercel.json` matching `eu-west-1`).
+- Keep every page and dashboard transition fast. Avoid sequential Supabase round-trips: use React `cache()` and `getRequestStaff()` (`getClaims()` via local JWKS) on page renders, reserve `getUser()` for write actions, skip Supabase when no `sb-` session cookie is present, run independent queries in parallel, stream heavy dashboard data inside `<Suspense>`, and keep Vercel Functions co-located with the Supabase region (`bom1` in `apps/web/vercel.json` matching `ap-south-1`).
