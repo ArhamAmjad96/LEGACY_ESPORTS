@@ -18,6 +18,6 @@ The first working build on Vercel answered every page with 500 FUNCTION_INVOCATI
 
 The header search covers squads, organizations and players with live results, and links to the rankings. It reads the demo records, or Supabase once configured.
 
-Navigation performance was optimized by removing duplicate auth/staff waterfalls (React `cache()`, local JWKS `getClaims()` for reads, skipping Supabase when no `sb-` cookie is present), streaming dashboard bodies inside `<Suspense>` with instant `useLinkStatus()` feedback, stopping `<main>` remounts across routes, and pinning Vercel Functions to `bom1` (Mumbai) in `apps/web/vercel.json`.
+Navigation performance was optimized by removing duplicate auth/staff waterfalls (React `cache()`, local JWKS `getClaims()` for reads, skipping Supabase when no `sb-` cookie is present), streaming dashboard bodies inside `<Suspense>` with instant `useLinkStatus()` feedback, stopping `<main>` remounts across routes, and co-locating Vercel Functions in `dub1` (Dublin) in `apps/web/vercel.json` to match the `eu-west-1` Supabase project.
 
 The official Legacy Esports logo is now used across the site: the emblem mark appears in the sticky header, homepage marquee, Legacy Esports organization tile, header search results, dashboard sidebar and auth headers; the full lockup appears in the footer, About page, Legacy Esports organization page, account status panel and 404 page; and matching favicon, icon, apple-icon and Open Graph image files are generated under apps/web/app.
