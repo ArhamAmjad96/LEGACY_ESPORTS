@@ -1176,6 +1176,10 @@ summary {
   color: var(--primary);
 }
 /* Base styles for elements the next features will need. */
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
 table {
   width: 100%;
   background: var(--card);

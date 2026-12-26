@@ -8,7 +8,15 @@ Squad Leaders create squads, invite players who accept or reject, and register f
 
 The local PostgreSQL migration and role checks pass (`node tests/accounts-db.mjs`). Live Supabase setup and email verification await a development project. See [Supabase setup](SUPABASE_SETUP.md).
 
-Not built yet: group and bracket generation, tournament and organization announcements, organization and squad logo and banner uploads, evidence file uploads (links only for now), richer analytics, tools for the content, support and rankings modules, claiming a player profile that staff created, future tournament subscriptions, and live Supabase verification (only local PGlite tests so far).
+On 2026-12-27 the competition tools were added by `202612280001_competition_tools` (see [Competition tools](COMPETITION_TOOLS.md)):
+- Tournament managers generate round robin groups and a single elimination bracket with byes and seeding, and bracket winners advance automatically when a result is published. See [Tournament engine](TOURNAMENT_ENGINE.md).
+- Platform, organization and tournament announcements, shown at `/news` and on tournament pages.
+- Organization logos and banners, squad logos, tournament banners and match evidence files upload to Supabase Storage.
+- Analytics for the platform (per granted module), organizations, tournaments and squads.
+- Platform Staff tools: content staff post news, support staff answer support requests that players open from their dashboard, and rankings staff run seasons with a versioned points rule. See [Ranking engine](RANKING_ENGINE.md).
+- Live public pages `/news`, `/rankings`, `/tournaments` and `/tournaments/<slug>/<tab>`.
+
+Not built yet: player rankings, double elimination, Swiss and league formats, corrections after a result is published, the achievements engine, claiming a player profile that staff created, future tournament subscriptions, email notifications, and live Supabase verification (only local PGlite tests so far).
 
 One animated GhostFibers background runs behind every page, and page sections and surfaces are see-through. The homepage hero is centered, has no photo and enters in steps; its emerald eyebrow displays a rotating quote of the day (25 competitive quotes, cycling daily in Pakistan time), "Compete. Organize." and "Build your" are white while the final emerald word cycles through "legacy.", "passion.", "future." and "story." after each wobble, followed by a seamless looping esports marquee strip right below the hero (replacing the old live match strip). Scrolling is smoothed across the site. Lint, type check, production build, browser test and database checks pass. See [Motion system](MOTION_SYSTEM.md).
 

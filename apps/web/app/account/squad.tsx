@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Access, SupabaseClient } from "../../lib/access";
+import { mediaUrl } from "../../lib/media";
 import { AccountForm } from "./form";
 import {
   Badge,
@@ -14,6 +15,7 @@ import {
   Stat,
   type Person,
 } from "./parts";
+import { UploadForm } from "./upload";
 
 // Squad Leader / Manager and Player dashboards. Every action is checked again
 // in the database against the signed-in account's squad and player scope.
@@ -66,8 +68,9 @@ type SquadName = { name: string; slug: string } | null;
 type Match = {
   id: string;
   round: string;
-  squad_a: string;
-  squad_b: string;
+  status: string;
+  squad_a: string | null;
+  squad_b: string | null;
   scheduled_at: string | null;
   score_a: number | null;
   score_b: number | null;
@@ -82,6 +85,33 @@ type ReceivedInvite = {
   created_at: string;
   squads: { name: string; slug: string; tag: string } | null;
 };
+type SquadMedia = { id: string; logo_path: string };
+type SquadAnalytics = {
+  played?: number;
+  wins?: number;
+  draws?: number;
+  losses?: number;
+  win_rate?: number | null;
+  tournaments_entered?: number;
+  tournaments_approved?: number;
+  starters?: number;
+  substitutes?: number;
+};
+type Ticket = {
+  id: string;
+  subject: string;
+  category: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  support_messages: {
+    id: string;
+    author_name: string;
+    staff: boolean;
+    body: string;
+    created_at: string;
+  }[];
+};
 type Membership = {
   squad_id: string;
   role: string;
@@ -90,7 +120,7 @@ type Membership = {
 };
 
 const matchFields =
-  "id,round,squad_a,squad_b,scheduled_at,score_a,score_b,result_published,tournaments(name,slug),a:squads!matches_squad_a_fkey(name,slug),b:squads!matches_squad_b_fkey(name,slug)";
+  "id,round,status,squad_a,squad_b,scheduled_at,score_a,score_b,result_published,tournaments(name,slug),a:squads!matches_squad_a_fkey(name,slug),b:squads!matches_squad_b_fkey(name,slug)";
 
 function pkTime(iso: string | null) {
   if (!iso) return "Time to be announced";
@@ -110,6 +140,8 @@ function privateIds(p: Profile) {
 }
 
 function matchLine(m: Match, squadId?: string) {
+  if (m.status === "bye")
+    return `${m.tournaments?.name ?? "Tournament"} · ${m.round} · Bye, advanced to the next round`;
   const result = m.result_published
     ? `${m.score_a ?? 0}–${m.score_b ?? 0}`
     : pkTime(m.scheduled_at);
@@ -148,6 +180,67 @@ function RosterForm({
       <Hidden name="handle" value={handle} />
       {children}
     </AccountForm>
+  );
+}
+
+function SquadAnalyticsTiles({ data }: { data: SquadAnalytics }) {
+  const n = (v: number | undefined) => v ?? 0;
+  return (
+    <div className="grid3 staff-stats">
+      <Stat
+        label="Record (W-D-L)"
+        value={`${n(data.wins)}-${n(data.draws)}-${n(data.losses)}`}
+      />
+      <Stat
+        label="Win rate"
+        value={data.win_rate == null ? "—" : `${data.win_rate}%`}
+      />
+      <Stat label="Matches played" value={n(data.played)} />
+      <Stat label="Tournaments entered" value={n(data.tournaments_entered)} />
+      <Stat label="Tournaments approved" value={n(data.tournaments_approved)} />
+      <Stat
+        label="Roster"
+        value={`${n(data.starters)} starters · ${n(data.substitutes)} subs`}
+      />
+    </div>
+  );
+}
+
+function SquadLogo({ team, path }: { team: SquadRow; path?: string }) {
+  const logo = mediaUrl(path);
+  return (
+    <>
+      {logo && (
+        <div className="profile">
+          <img
+            className="s"
+            src={logo}
+            alt={team.name + " logo"}
+            width={125}
+            height={125}
+            loading="lazy"
+          />
+        </div>
+      )}
+      <details>
+        <summary>{logo ? "Change logo" : "Upload logo"}</summary>
+        <p>A square PNG, JPEG or WebP image up to 2 MB works best.</p>
+        <UploadForm
+          kind="squad-logo"
+          target={team.id}
+          from="/squad"
+          label="Upload logo"
+        />
+        {logo && (
+          <Button
+            action="set-media"
+            label="Remove logo"
+            from="/squad"
+            fields={{ kind: "squad-logo", target: team.id, path: "" }}
+          />
+        )}
+      </details>
+    </>
   );
 }
 
@@ -193,8 +286,17 @@ export async function SquadWorkspace({ client, access, saved }: Workspace) {
       </>
     );
 
-  const [squads, members, invites, registrations, open, matches, leaders] =
-    await Promise.all([
+  const [
+    squads,
+    members,
+    invites,
+    registrations,
+    open,
+    matches,
+    leaders,
+    media,
+    analytics,
+  ] = await Promise.all([
       client
         .from("squads")
         .select("id,slug,name,tag,bio")
@@ -243,6 +345,14 @@ export async function SquadWorkspace({ client, access, saved }: Workspace) {
           client.rpc("scope_people", { p_kind: "squad", p_id: id }),
         ),
       ),
+      client
+        .from("squads")
+        .select("id,logo_path")
+        .in("id", ids)
+        .returns<SquadMedia[]>(),
+      Promise.all(
+        ids.map((id) => client.rpc("squad_analytics", { p_squad: id })),
+      ),
     ]);
   if (
     squads.error ||
@@ -279,6 +389,7 @@ export async function SquadWorkspace({ client, access, saved }: Workspace) {
           (m) => m.squad_a === team.id || m.squad_b === team.id,
         );
         const people = (leaders[ids.indexOf(team.id)]?.data ?? []) as Person[];
+        const stats = analytics[ids.indexOf(team.id)];
         return (
           <article key={team.id} className="account-tile">
             <h2>
@@ -287,6 +398,21 @@ export async function SquadWorkspace({ client, access, saved }: Workspace) {
               </Link>
             </h2>
             {team.bio && <p>{team.bio}</p>}
+            {media.error ? (
+              <DataError />
+            ) : (
+              <SquadLogo
+                team={team}
+                path={media.data.find((m) => m.id === team.id)?.logo_path}
+              />
+            )}
+
+            <h3>Analytics</h3>
+            {stats && !stats.error && stats.data ? (
+              <SquadAnalyticsTiles data={stats.data as SquadAnalytics} />
+            ) : (
+              <DataError />
+            )}
 
             <div className="grid2 account-tools">
               <details>
@@ -611,21 +737,148 @@ function ProfileForm({ profile }: { profile: Profile | null }) {
   );
 }
 
+const ticketStatus: Record<string, string> = {
+  open: "Open",
+  answered: "Answered",
+  closed: "Closed",
+};
+const ticketCategories: [string, string][] = [
+  ["account", "Account"],
+  ["tournament", "Tournament"],
+  ["squad", "Squad"],
+  ["report", "Report a player or problem"],
+  ["other", "Other"],
+];
+
+function supportTickets(client: SupabaseClient, userId: string) {
+  return client
+    .from("support_tickets")
+    .select(
+      "id,subject,category,status,created_at,updated_at,support_messages(id,author_name,staff,body,created_at)",
+    )
+    .eq("created_by", userId)
+    .order("updated_at", { ascending: false })
+    .limit(20)
+    .returns<Ticket[]>();
+}
+
+function Support({
+  tickets,
+  failed,
+}: {
+  tickets: Ticket[];
+  failed: boolean;
+}) {
+  return (
+    <>
+      <h2>Support</h2>
+      <p>
+        Ask the Legacy Esports team for help with your account, a squad or a
+        tournament. You can have up to 5 open requests at a time.
+      </p>
+      <details>
+        <summary>Open a support request</summary>
+        <AccountForm action="ticket-open" label="Send request">
+          <Hidden name="from" value="/player" />
+          <div className="grid2">
+            <Line name="subject" label="Subject" max={120} />
+            <label>
+              Topic
+              <select name="category" defaultValue="account">
+                {ticketCategories.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label>
+            Message
+            <textarea name="body" minLength={5} maxLength={2000} required />
+          </label>
+        </AccountForm>
+      </details>
+      {failed ? (
+        <DataError />
+      ) : !tickets.length ? (
+        <p>You have no support requests.</p>
+      ) : (
+        <div className="staff-list">
+          {tickets.map((t) => {
+            const messages = [...(t.support_messages ?? [])].sort((a, b) =>
+              a.created_at.localeCompare(b.created_at),
+            );
+            return (
+              <details key={t.id} className="account-tile">
+                <summary>
+                  {t.subject} ·{" "}
+                  <Badge muted={t.status === "closed"}>
+                    {ticketStatus[t.status] ?? t.status}
+                  </Badge>{" "}
+                  · updated {pkTime(t.updated_at)}
+                </summary>
+                {!messages.length ? (
+                  <p>No messages yet.</p>
+                ) : (
+                  <ul className="audit-list">
+                    {messages.map((m) => (
+                      <li key={m.id}>
+                        <strong>{m.author_name}</strong>{" "}
+                        {m.staff && <Badge>Legacy Esports support</Badge>} ·{" "}
+                        {pkTime(m.created_at)}
+                        {m.body.split("\n").map((line, i) => (
+                          <p key={i}>{line}</p>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {t.status !== "closed" && (
+                  <div className="grid2 account-tools">
+                    <AccountForm action="ticket-reply" label="Send reply">
+                      <Hidden name="from" value="/player" />
+                      <Hidden name="ticket" value={t.id} />
+                      <label>
+                        Reply
+                        <textarea name="body" maxLength={2000} required />
+                      </label>
+                    </AccountForm>
+                    <Button
+                      action="ticket-status"
+                      label="Close request"
+                      from="/player"
+                      fields={{ ticket: t.id, status: "closed" }}
+                    />
+                  </div>
+                )}
+              </details>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
 export async function PlayerWorkspace({ client, access, saved }: Workspace) {
-  if (!access.player)
+  if (!access.player) {
+    const tickets = await supportTickets(client, access.user_id);
     return (
       <>
-        <Saved show={saved} text="Profile saved." />
+        <Saved show={saved} text="Saved." />
         <p>
           You need a player profile to receive squad invites, join a squad and
           play in tournaments.
         </p>
         <ProfileForm profile={null} />
+        <Support tickets={tickets.data ?? []} failed={!!tickets.error} />
       </>
     );
+  }
 
   const playerId = access.player.id;
-  const [profile, invites, membership] = await Promise.all([
+  const [profile, invites, membership, tickets] = await Promise.all([
     client
       .from("player_profiles")
       .select(
@@ -646,6 +899,7 @@ export async function PlayerWorkspace({ client, access, saved }: Workspace) {
       .eq("player_id", playerId)
       .is("left_at", null)
       .maybeSingle<Membership>(),
+    supportTickets(client, access.user_id),
   ]);
   if (profile.error || invites.error || membership.error) return <DataError />;
 
@@ -746,6 +1000,8 @@ export async function PlayerWorkspace({ client, access, saved }: Workspace) {
           ))}
         </ul>
       )}
+
+      <Support tickets={tickets.data ?? []} failed={!!tickets.error} />
 
       <div className="account-tile">
         <h2>Achievements and rankings</h2>

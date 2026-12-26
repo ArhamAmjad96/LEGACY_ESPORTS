@@ -34,6 +34,28 @@ const evidence = z
   .regex(/^(https:\/\/.+)?$/)
   .default("");
 const score = z.union([z.literal(""), z.coerce.number().int().min(0).max(99)]);
+const bestOf = z.coerce
+  .number()
+  .int()
+  .refine((n) => [1, 3, 5, 7].includes(n));
+const points = z.coerce.number().int().min(0).max(10);
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+// A datetime-local value, read as Pakistan time (UTC+5).
+const localTime = z
+  .string()
+  .trim()
+  .regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?$/)
+  .default("");
+const pakistanTime = (value: string) =>
+  value ? new Date(value + "+05:00").toISOString() : null;
+const mediaPath = z
+  .string()
+  .regex(
+    /^(organizations\/[0-9a-f-]{36}\/(logo|banner)|squads\/[0-9a-f-]{36}\/logo|tournaments\/[0-9a-f-]{36}\/banner)-[a-z0-9-]{1,40}\.(png|jpg|jpeg|webp)$/,
+  );
+const evidencePath = z
+  .string()
+  .regex(/^matches\/[0-9a-f-]{36}\/[a-z0-9-]{1,40}\.(png|jpg|jpeg|webp|pdf)$/);
 
 type Prepared =
   | { error: string }
@@ -379,6 +401,214 @@ const forms: Record<string, (values: Record<string, unknown>) => Prepared> = {
     "leave_squad",
     {},
   ]),
+
+  // Groups and brackets
+  "generate-groups": form(
+    z.object({
+      tournament: uuid,
+      groups: z.coerce.number().int().min(1).max(16),
+      best_of: bestOf.default(1),
+    }),
+    "Pick between 1 and 16 groups.",
+    (f) => [
+      "generate_groups",
+      { p_tournament: f.tournament, p_groups: f.groups, p_best_of: f.best_of },
+    ],
+  ),
+  "generate-bracket": form(
+    z.object({
+      tournament: uuid,
+      best_of: bestOf.default(3),
+      source: z.enum(["registration", "groups"]).default("registration"),
+      advance: z.coerce.number().int().min(1).max(8).default(2),
+    }),
+    "Check the bracket settings.",
+    (f) => [
+      "generate_bracket",
+      {
+        p_tournament: f.tournament,
+        p_seeds: null,
+        p_best_of: f.best_of,
+        p_advance: f.source === "groups" ? f.advance : null,
+      },
+    ],
+  ),
+  "reset-stage": form(
+    z.object({ tournament: uuid, stage: z.enum(["group", "bracket"]) }),
+    "Pick a stage to remove.",
+    (f) => ["reset_stage", { p_tournament: f.tournament, p_stage: f.stage }],
+  ),
+  "schedule-match": form(
+    z.object({
+      match: uuid,
+      scheduled_at: localTime,
+      best_of: bestOf.default(1),
+    }),
+    "Check the match time and series length.",
+    (f) => [
+      "schedule_match",
+      {
+        p_match: f.match,
+        p_scheduled: pakistanTime(f.scheduled_at),
+        p_best_of: f.best_of,
+      },
+    ],
+  ),
+
+  // Announcements
+  announcement: form(
+    z.object({
+      id: maybeUuid,
+      scope: z.enum(["platform", "organization", "tournament"]),
+      target: maybeUuid,
+      title: z.string().trim().min(3).max(120),
+      body: z.string().trim().min(1).max(4000),
+      pinned: z.enum(["true", "false"]).default("false"),
+      published: z.enum(["true", "false"]).default("false"),
+    }),
+    "Add a title of 3 to 120 characters and the announcement text.",
+    (f) => [
+      "save_announcement",
+      {
+        p_id: f.id,
+        p_scope: f.scope,
+        p_target: f.target,
+        p_title: f.title,
+        p_body: f.body,
+        p_pinned: f.pinned === "true",
+        p_published: f.published === "true",
+      },
+    ],
+  ),
+  "delete-announcement": form(
+    z.object({ id: uuid }),
+    "Announcement not found.",
+    (f) => ["delete_announcement", { p_id: f.id }],
+  ),
+
+  // Uploads: the browser stores the file first, then records it here.
+  "set-media": form(
+    z.object({
+      kind: z.enum([
+        "organization-logo",
+        "organization-banner",
+        "squad-logo",
+        "tournament-banner",
+      ]),
+      target: uuid,
+      path: z.union([z.literal(""), mediaPath]).default(""),
+    }),
+    "That image could not be saved.",
+    (f) => [
+      "set_media",
+      { p_kind: f.kind, p_target: f.target, p_path: f.path },
+    ],
+  ),
+  "add-evidence": form(
+    z.object({
+      match: uuid,
+      path: evidencePath,
+      note: z.string().trim().max(300).default(""),
+    }),
+    "That evidence file could not be saved.",
+    (f) => [
+      "add_match_evidence",
+      { p_match: f.match, p_path: f.path, p_note: f.note },
+    ],
+  ),
+
+  // Support requests
+  "ticket-open": form(
+    z.object({
+      subject: z.string().trim().min(3).max(120),
+      category: z.enum(["account", "tournament", "squad", "report", "other"]),
+      body: z.string().trim().min(5).max(2000),
+      tournament: maybeUuid,
+    }),
+    "Add a subject of 3 to 120 characters and describe the problem.",
+    (f) => [
+      "open_ticket",
+      {
+        p_subject: f.subject,
+        p_category: f.category,
+        p_body: f.body,
+        p_tournament: f.tournament,
+      },
+    ],
+  ),
+  "ticket-reply": form(
+    z.object({ ticket: uuid, body: z.string().trim().min(1).max(2000) }),
+    "Write a reply of up to 2000 characters.",
+    (f) => ["reply_ticket", { p_ticket: f.ticket, p_body: f.body }],
+  ),
+  "ticket-status": form(
+    z.object({
+      ticket: uuid,
+      status: z.enum(["open", "answered", "closed"]),
+    }),
+    "Support request not found.",
+    (f) => ["set_ticket_status", { p_ticket: f.ticket, p_status: f.status }],
+  ),
+
+  // Rankings
+  "ranking-season": form(
+    z.object({
+      id: maybeUuid,
+      slug: tournamentSlug,
+      name: z.string().trim().min(2).max(80),
+      starts_on: date,
+      ends_on: z.union([z.literal(""), date]).default(""),
+      points_win: points.default(3),
+      points_draw: points.default(1),
+      points_loss: points.default(0),
+      status: z.enum(["draft", "active", "closed"]).default("draft"),
+      published: z.enum(["true", "false"]).default("false"),
+    }),
+    "Check the season name, URL handle, dates and points (0 to 10).",
+    (f) => [
+      "save_ranking_season",
+      {
+        p_id: f.id,
+        p_slug: f.slug,
+        p_name: f.name,
+        p_starts: f.starts_on,
+        p_ends: f.ends_on || null,
+        p_win: f.points_win,
+        p_draw: f.points_draw,
+        p_loss: f.points_loss,
+        p_status: f.status,
+        p_published: f.published === "true",
+      },
+    ],
+  ),
+  "ranking-recompute": form(
+    z.object({ season: uuid }),
+    "Season not found.",
+    (f) => ["recompute_rankings", { p_season: f.season }],
+  ),
+  "ranking-adjust": form(
+    z.object({
+      season: uuid,
+      squad: uuid,
+      points: z.coerce
+        .number()
+        .int()
+        .min(-100)
+        .max(100)
+        .refine((n) => n !== 0),
+      reason: z.string().trim().min(5).max(300),
+    }),
+    "Enter -100 to 100 points (not 0) and a reason of 5 to 300 characters.",
+    (f) => [
+      "adjust_ranking",
+      {
+        p_season: f.season,
+        p_squad: f.squad,
+        p_points: f.points,
+        p_reason: f.reason,
+      },
+    ],
+  ),
 };
 
 export async function accountAction(

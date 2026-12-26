@@ -5,6 +5,15 @@ import {
   type Access,
   type SupabaseClient,
 } from "../../lib/access";
+import { mediaUrl } from "../../lib/media";
+import {
+  BracketView,
+  Standings,
+  matchLine,
+  pkt,
+  type Standing,
+  type StageMatch,
+} from "../live/tournaments";
 import { AccountForm } from "./form";
 import {
   Badge,
@@ -15,9 +24,11 @@ import {
   Line,
   PeopleList,
   Saved,
+  Stat,
   TournamentForm,
   type Person,
 } from "./parts";
+import { UploadForm } from "./upload";
 
 type Props = {
   client: SupabaseClient;
@@ -37,6 +48,7 @@ type TournamentRow = {
   description: string;
   published: boolean;
   organization_id: string | null;
+  banner_path: string;
   organizations: { name: string } | null;
 };
 type Registration = {
@@ -46,19 +58,45 @@ type Registration = {
   squad_id: string;
   squads: { name: string; slug: string; tag: string } | null;
 };
-type Match = {
-  id: string;
+type Match = StageMatch & {
   tournament_id: string;
-  round: string;
-  scheduled_at: string | null;
-  status: string;
-  squad_a: string;
-  squad_b: string;
   squad_a_checked_in: boolean;
   squad_b_checked_in: boolean;
-  score_a: number | null;
-  score_b: number | null;
-  result_published: boolean;
+};
+type EvidenceRow = {
+  id: string;
+  match_id: string;
+  path: string;
+  note: string;
+  created_at: string;
+};
+type AnnouncementRow = {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  published: boolean;
+  published_at: string | null;
+  created_at: string;
+};
+type TournamentStats = {
+  registrations: {
+    pending: number;
+    approved: number;
+    rejected: number;
+    withdrawn: number;
+    capacity: number;
+  };
+  matches: { scheduled: number; completed: number; bye: number; total: number };
+  check_in_rate: number | null;
+  results: {
+    submitted: number;
+    verified: number;
+    rejected: number;
+    published: number;
+  };
+  reports: { dispute: number; incident: number };
+  evidence_files: number;
 };
 type Result = {
   match_id: string;
@@ -92,16 +130,143 @@ type RosterRow = {
 type SquadName = { id: string; name: string; tag: string };
 
 const matchColumns =
-  "id,tournament_id,round,scheduled_at,status,squad_a,squad_b,squad_a_checked_in,squad_b_checked_in,score_a,score_b,result_published";
+  "id,tournament_id,round,stage,group_label,bracket_round,bracket_position,best_of,winner,scheduled_at,status,squad_a,squad_b,squad_a_checked_in,squad_b_checked_in,score_a,score_b,result_published";
 
-const pkt = (iso: string | null) =>
+const bestOfChoices = [1, 3, 5, 7];
+
+/** A stored time as a datetime-local value in Pakistan time (UTC+5, no DST). */
+const localPkt = (iso: string | null) =>
   iso
-    ? new Date(iso).toLocaleString("en-GB", {
-        timeZone: "Asia/Karachi",
-        dateStyle: "medium",
-        timeStyle: "short",
-      }) + " PKT"
-    : "Time to be announced";
+    ? new Date(new Date(iso).getTime() + 5 * 3600 * 1000)
+        .toISOString()
+        .slice(0, 16)
+    : "";
+
+/** True once both squads of a match are known. */
+const ready = (m: { squad_a: string | null; squad_b: string | null }) =>
+  !!m.squad_a && !!m.squad_b;
+
+const finished = (m: Match) =>
+  m.status === "completed" || m.status === "bye" || m.result_published;
+
+function BestOf({ value }: { value: number }) {
+  return (
+    <label>
+      Series length
+      <select name="best_of" defaultValue={String(value)}>
+        {bestOfChoices.map((n) => (
+          <option key={n} value={n}>
+            Best of {n}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Ticked sends "true"; unticked falls back to the hidden "false" before it. */
+function Flag({
+  name,
+  label,
+  checked,
+}: {
+  name: string;
+  label: string;
+  checked?: boolean;
+}) {
+  return (
+    <label>
+      <Hidden name={name} value="false" />
+      <input type="checkbox" name={name} value="true" defaultChecked={checked} />{" "}
+      {label}
+    </label>
+  );
+}
+
+function AnnouncementForm({
+  from,
+  t,
+  a,
+}: {
+  from: string;
+  t: string;
+  a?: AnnouncementRow;
+}) {
+  return (
+    <AccountForm
+      action="announcement"
+      label={a ? "Save announcement" : "Create announcement"}
+    >
+      <Hidden name="from" value={from} />
+      <Hidden name="t" value={t} />
+      {a && <Hidden name="id" value={a.id} />}
+      <Hidden name="scope" value="tournament" />
+      <Hidden name="target" value={t} />
+      <Line name="title" label="Title" max={120} value={a?.title} />
+      <label>
+        Announcement
+        <textarea
+          name="body"
+          minLength={1}
+          maxLength={4000}
+          defaultValue={a?.body}
+          required
+        />
+      </label>
+      <Flag name="pinned" label="Pin to the top" checked={a?.pinned} />
+      <Flag
+        name="published"
+        label="Published (visible on the public tournament page)"
+        checked={a?.published}
+      />
+    </AccountForm>
+  );
+}
+
+/** Signed 10-minute links for private evidence files, keyed by path. */
+async function signEvidence(client: SupabaseClient, rows: EvidenceRow[]) {
+  const links = new Map<string, string>();
+  if (!rows.length) return links;
+  const { data } = await client.storage
+    .from("evidence")
+    .createSignedUrls(
+      rows.map((r) => r.path),
+      600,
+    );
+  for (const item of data ?? [])
+    if (item.path && item.signedUrl) links.set(item.path, item.signedUrl);
+  return links;
+}
+
+function EvidenceList({
+  rows,
+  links,
+}: {
+  rows: EvidenceRow[];
+  links: Map<string, string>;
+}) {
+  if (!rows.length) return <p>No evidence files uploaded yet.</p>;
+  return (
+    <ul className="audit-list">
+      {rows.map((e) => {
+        const href = links.get(e.path);
+        const name = e.path.split("/").pop();
+        return (
+          <li key={e.id}>
+            {href ? (
+              <a href={href} target="_blank" rel="noreferrer noopener">
+                {name}
+              </a>
+            ) : (
+              name
+            )}
+            {e.note ? " · " + e.note : ""} · {pkt(e.created_at)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function Evidence({ url }: { url: string }) {
   return url ? (
@@ -130,7 +295,7 @@ export async function TournamentAdminWorkspace({
   const base = client
     .from("tournaments")
     .select(
-      "id,slug,name,game,status,prize_pool,max_squads,starts_on,description,published,organization_id,organizations(name)",
+      "id,slug,name,game,status,prize_pool,max_squads,starts_on,description,published,organization_id,banner_path,organizations(name)",
     );
   const scopes: string[] = [];
   if (orgIds.length) scopes.push(`organization_id.in.(${orgIds.join(",")})`);
@@ -158,7 +323,17 @@ export async function TournamentAdminWorkspace({
     platform ||
     (!!current.organization_id && orgIds.includes(current.organization_id));
 
-  const [people, registrations, matches, results, reports] = await Promise.all([
+  const [
+    people,
+    registrations,
+    matches,
+    results,
+    reports,
+    standings,
+    stats,
+    announcements,
+    evidence,
+  ] = await Promise.all([
     client.rpc("scope_people", { p_kind: "tournament", p_id: t }),
     client
       .from("tournament_registrations")
@@ -183,6 +358,22 @@ export async function TournamentAdminWorkspace({
       .eq("matches.tournament_id", t)
       .order("created_at", { ascending: false })
       .returns<Report[]>(),
+    client.rpc("group_standings", { p_tournament: t }),
+    client.rpc("tournament_analytics", { p_tournament: t }),
+    client
+      .from("announcements")
+      .select("id,title,body,pinned,published,published_at,created_at")
+      .eq("scope", "tournament")
+      .eq("tournament_id", t)
+      .order("pinned", { ascending: false })
+      .order("created_at", { ascending: false })
+      .returns<AnnouncementRow[]>(),
+    client
+      .from("match_evidence")
+      .select("id,match_id,path,note,created_at,matches!inner(tournament_id)")
+      .eq("matches.tournament_id", t)
+      .order("created_at", { ascending: false })
+      .returns<EvidenceRow[]>(),
   ]);
   if (
     people.error ||
@@ -192,11 +383,19 @@ export async function TournamentAdminWorkspace({
     reports.error
   )
     return <DataError />;
+  const evidenceRows = evidence.error ? [] : evidence.data;
+  const links = await signEvidence(client, evidenceRows);
+  const summary = stats.error ? null : (stats.data as TournamentStats | null);
+  const standingRows = (standings.error ? [] : (standings.data ?? [])) as Standing[];
 
-  const squadName = (id: string) => {
+  const squadName = (id: string | null) => {
+    if (!id) return "TBD";
     const s = registrations.data.find((r) => r.squad_id === id)?.squads;
     return s ? `${s.name} [${s.tag}]` : "Unknown squad";
   };
+  const hasGroups = matches.data.some((m) => m.stage === "group");
+  const hasBracket = matches.data.some((m) => m.stage === "bracket");
+  const banner = mediaUrl(current.banner_path);
   const approved = registrations.data.filter((r) => r.status === "approved");
   const orgChoices = platform
     ? allOrgs.data
@@ -232,7 +431,16 @@ export async function TournamentAdminWorkspace({
         <p>
           {current.game} · {current.status} · {approved.length}/
           {current.max_squads} squads approved
+          {current.published && (
+            <>
+              {" · "}
+              <Link href={"/tournaments/" + current.slug}>Public page</Link>
+            </>
+          )}
         </p>
+        {banner && (
+          <img className="b" src={banner} alt={current.name + " banner"} />
+        )}
         <details>
           <summary>Tournament settings</summary>
           <TournamentForm
@@ -243,7 +451,60 @@ export async function TournamentAdminWorkspace({
             selected={t}
           />
         </details>
+        <details>
+          <summary>Banner image</summary>
+          <p>
+            Shown on the public tournament page. Use a wide PNG, JPEG or WebP
+            image of up to 2 MB.
+          </p>
+          <UploadForm
+            kind="tournament-banner"
+            target={t}
+            from={from}
+            selected={t}
+            label={banner ? "Replace banner" : "Upload banner"}
+          />
+          {banner && (
+            <Button
+              action="set-media"
+              label="Remove banner"
+              from={from}
+              fields={{ kind: "tournament-banner", target: t, path: "", t }}
+            />
+          )}
+        </details>
       </article>
+
+      {summary && (
+        <div className="grid3 staff-stats">
+          <Stat
+            label="Approved squads"
+            value={`${summary.registrations.approved}/${summary.registrations.capacity}`}
+          />
+          <Stat
+            label="Pending registrations"
+            value={summary.registrations.pending}
+          />
+          <Stat
+            label="Matches completed"
+            value={`${summary.matches.completed}/${summary.matches.total}`}
+          />
+          <Stat
+            label="Check-in rate"
+            value={
+              summary.check_in_rate === null ? "—" : summary.check_in_rate + "%"
+            }
+          />
+          <Stat
+            label="Results awaiting review"
+            value={summary.results.submitted + summary.results.verified}
+          />
+          <Stat
+            label="Disputes and incidents"
+            value={summary.reports.dispute + summary.reports.incident}
+          />
+        </div>
+      )}
 
       <h2>Tournament staff</h2>
       <PeopleList
@@ -281,11 +542,14 @@ export async function TournamentAdminWorkspace({
               Assignment
               <select name="match" defaultValue="">
                 <option value="">Whole tournament</option>
-                {matches.data.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.round}: {squadName(m.squad_a)} vs {squadName(m.squad_b)}
-                  </option>
-                ))}
+                {matches.data
+                  .filter((m) => m.status !== "bye")
+                  .map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.round}: {squadName(m.squad_a)} vs{" "}
+                      {squadName(m.squad_b)}
+                    </option>
+                  ))}
               </select>
             </label>
           </AccountForm>
@@ -350,6 +614,124 @@ export async function TournamentAdminWorkspace({
         </div>
       )}
 
+      <h2>Groups and bracket</h2>
+      <p>
+        Stages are built from approved squads. A stage can only be removed
+        before any of its matches has a submitted result.
+      </p>
+      <div className="grid2 account-tools">
+        {hasGroups ? (
+          <div>
+            <h3>Group stage</h3>
+            <p>Groups score 3 points for a win, 1 for a draw and 0 for a loss.</p>
+            <Button
+              action="reset-stage"
+              label="Remove group stage"
+              from={from}
+              fields={{ tournament: t, stage: "group", t }}
+            />
+          </div>
+        ) : (
+          <details>
+            <summary>Generate groups</summary>
+            {approved.length < 2 ? (
+              <p>Approve at least two squads first.</p>
+            ) : (
+              <AccountForm action="generate-groups" label="Generate groups">
+                <Hidden name="from" value={from} />
+                <Hidden name="t" value={t} />
+                <Hidden name="tournament" value={t} />
+                <p>
+                  Squads are spread across groups in registration order, and
+                  every squad plays the others in its group once. Each group
+                  needs at least two squads.
+                </p>
+                <div className="grid2">
+                  <Line
+                    name="groups"
+                    label="Number of groups (1 to 16)"
+                    type="number"
+                    value="2"
+                    max={2}
+                  />
+                  <BestOf value={1} />
+                </div>
+              </AccountForm>
+            )}
+          </details>
+        )}
+        {hasBracket ? (
+          <div>
+            <h3>Bracket</h3>
+            <p>
+              Single elimination. Winners move on automatically once their
+              result is published.
+            </p>
+            <Button
+              action="reset-stage"
+              label="Remove bracket"
+              from={from}
+              fields={{ tournament: t, stage: "bracket", t }}
+            />
+          </div>
+        ) : (
+          <details>
+            <summary>Generate bracket</summary>
+            {approved.length < 2 ? (
+              <p>Approve at least two squads first.</p>
+            ) : (
+              <AccountForm action="generate-bracket" label="Generate bracket">
+                <Hidden name="from" value={from} />
+                <Hidden name="t" value={t} />
+                <Hidden name="tournament" value={t} />
+                <p>
+                  Builds a single elimination bracket. Top seeds get byes when
+                  the number of squads is not a power of two.
+                </p>
+                <div className="grid2">
+                  <label>
+                    Seeding
+                    <select name="source" defaultValue="registration">
+                      <option value="registration">
+                        Approved squads in registration order
+                      </option>
+                      {hasGroups && (
+                        <option value="groups">Top squads of each group</option>
+                      )}
+                    </select>
+                  </label>
+                  <BestOf value={3} />
+                </div>
+                {hasGroups && (
+                  <Line
+                    name="advance"
+                    label="Squads advancing from each group (1 to 8, used with group seeding)"
+                    type="number"
+                    value="2"
+                    max={1}
+                  />
+                )}
+              </AccountForm>
+            )}
+          </details>
+        )}
+      </div>
+      {hasGroups &&
+        (standings.error ? (
+          <DataError />
+        ) : (
+          <>
+            <h3>Group standings</h3>
+            <Standings rows={standingRows} />
+          </>
+        ))}
+      {hasBracket && (
+        <>
+          <h3>Bracket</h3>
+          <BracketView matches={matches.data} name={squadName} />
+        </>
+      )}
+
       <h2>Matches ({matches.data.length})</h2>
       <p>
         Referees submit results. Someone other than the person who submitted a
@@ -397,25 +779,66 @@ export async function TournamentAdminWorkspace({
           </AccountForm>
         )}
       </details>
+      {!matches.data.length && <p>No matches yet.</p>}
       {matches.data.map((m) => {
         const result = results.data.find((r) => r.match_id === m.id);
         const matchReports = reports.data.filter((r) => r.match_id === m.id);
+        const files = evidenceRows.filter((e) => e.match_id === m.id);
+        if (m.status === "bye")
+          return (
+            <article key={m.id} className="account-tile">
+              <h3>{m.round}</h3>
+              <p>
+                {matchLine(m, squadName)} · <Badge muted>Bye</Badge>
+              </p>
+            </article>
+          );
         return (
           <article key={m.id} className="account-tile">
             <h3>
               {m.round}: {squadName(m.squad_a)} vs {squadName(m.squad_b)}
             </h3>
             <p>
-              {pkt(m.scheduled_at)} ·{" "}
-              <Badge muted={!m.squad_a_checked_in}>
-                A {m.squad_a_checked_in ? "checked in" : "not checked in"}
-              </Badge>{" "}
-              <Badge muted={!m.squad_b_checked_in}>
-                B {m.squad_b_checked_in ? "checked in" : "not checked in"}
-              </Badge>
-              {m.result_published ? ` · Final ${m.score_a}-${m.score_b}` : ""}
+              {pkt(m.scheduled_at)} · Best of {m.best_of}
+              {m.stage === "custom" ? "" : " · " + (m.stage === "group" ? "Group stage" : "Bracket")}
+              {m.status === "cancelled" ? " · Cancelled" : ""}
+              {ready(m) ? (
+                <>
+                  {" · "}
+                  <Badge muted={!m.squad_a_checked_in}>
+                    A {m.squad_a_checked_in ? "checked in" : "not checked in"}
+                  </Badge>{" "}
+                  <Badge muted={!m.squad_b_checked_in}>
+                    B {m.squad_b_checked_in ? "checked in" : "not checked in"}
+                  </Badge>
+                </>
+              ) : (
+                " · Waiting for both squads"
+              )}
+              {m.result_published ? " · " + matchLine(m, squadName) : ""}
             </p>
-            {result ? (
+            {!finished(m) && m.status !== "cancelled" && (
+              <details>
+                <summary>Set time and series length</summary>
+                <AccountForm action="schedule-match" label="Save schedule">
+                  <Hidden name="from" value={from} />
+                  <Hidden name="t" value={t} />
+                  <Hidden name="match" value={m.id} />
+                  <div className="grid2">
+                    <Line
+                      name="scheduled_at"
+                      label="Start time in Pakistan time (optional)"
+                      type="datetime-local"
+                      required={false}
+                      value={localPkt(m.scheduled_at)}
+                      max={20}
+                    />
+                    <BestOf value={m.best_of} />
+                  </div>
+                </AccountForm>
+              </details>
+            )}
+            {!ready(m) ? null : result ? (
               <div className="staff-row">
                 <p>
                   Submitted {result.score_a}-{result.score_b} ·{" "}
@@ -466,9 +889,62 @@ export async function TournamentAdminWorkspace({
                 ))}
               </ul>
             )}
+            <details>
+              <summary>Evidence files ({files.length})</summary>
+              <EvidenceList rows={files} links={links} />
+              <UploadForm
+                kind="evidence"
+                target={m.id}
+                from={from}
+                selected={t}
+                label="Upload evidence"
+              />
+            </details>
           </article>
         );
       })}
+
+      <h2>Announcements ({announcements.error ? 0 : announcements.data.length})</h2>
+      <p>
+        Published announcements appear on the public tournament page once the
+        tournament is published. Drafts stay private to tournament staff.
+      </p>
+      <details>
+        <summary>New announcement</summary>
+        <AnnouncementForm from={from} t={t} />
+      </details>
+      {announcements.error ? (
+        <DataError />
+      ) : !announcements.data.length ? (
+        <p>No announcements yet.</p>
+      ) : (
+        <div className="staff-list">
+          {announcements.data.map((a) => (
+            <article key={a.id} className="account-tile">
+              <h3>{a.title}</h3>
+              <p>
+                <Badge muted={!a.published}>
+                  {a.published ? "Published" : "Draft"}
+                </Badge>{" "}
+                {a.pinned && <Badge>Pinned</Badge>}{" "}
+                {pkt(a.published_at ?? a.created_at)}
+              </p>
+              <details>
+                <summary>Edit</summary>
+                <AnnouncementForm from={from} t={t} a={a} />
+              </details>
+              {!a.published_at && (
+                <Button
+                  action="delete-announcement"
+                  label="Delete draft"
+                  from={from}
+                  fields={{ id: a.id, t }}
+                />
+              )}
+            </article>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -479,7 +955,7 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
   const tournamentIds = [...new Set(assignments.map((a) => a.id))];
   if (!tournamentIds.length) return <p>No matches assigned to you yet.</p>;
 
-  const [allMatches, results] = await Promise.all([
+  const [allMatches, results, evidence] = await Promise.all([
     client
       .from("matches")
       .select(matchColumns)
@@ -491,13 +967,22 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
       .select("match_id,status,score_a,score_b,evidence_url,matches!inner(tournament_id)")
       .in("matches.tournament_id", tournamentIds)
       .returns<Result[]>(),
+    client
+      .from("match_evidence")
+      .select("id,match_id,path,note,created_at,matches!inner(tournament_id)")
+      .in("matches.tournament_id", tournamentIds)
+      .order("created_at", { ascending: false })
+      .returns<EvidenceRow[]>(),
   ]);
   if (allMatches.error || results.error) return <DataError />;
-  const matches = allMatches.data.filter((m) =>
-    assignments.some(
-      (a) =>
-        a.id === m.tournament_id && (a.match_id === null || a.match_id === m.id),
-    ),
+  const matches = allMatches.data.filter(
+    (m) =>
+      m.status !== "bye" &&
+      assignments.some(
+        (a) =>
+          a.id === m.tournament_id &&
+          (a.match_id === null || a.match_id === m.id),
+      ),
   );
   if (!matches.length)
     return (
@@ -507,8 +992,15 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
       </>
     );
 
-  const squadIds = [...new Set(matches.flatMap((m) => [m.squad_a, m.squad_b]))];
-  const [squads, rosters] = await Promise.all([
+  const squadIds = [
+    ...new Set(
+      matches.flatMap((m) => [m.squad_a, m.squad_b]).filter((x): x is string => !!x),
+    ),
+  ];
+  const evidenceRows = evidence.error
+    ? []
+    : evidence.data.filter((e) => matches.some((m) => m.id === e.match_id));
+  const [squads, rosters, links] = await Promise.all([
     client
       .from("squads")
       .select("id,name,tag")
@@ -522,9 +1014,11 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
       .in("squad_id", squadIds)
       .is("left_at", null)
       .returns<RosterRow[]>(),
+    signEvidence(client, evidenceRows),
   ]);
   if (squads.error || rosters.error) return <DataError />;
-  const squadName = (id: string) => {
+  const squadName = (id: string | null) => {
+    if (!id) return "TBD";
     const s = squads.data.find((x) => x.id === id);
     return s ? `${s.name} [${s.tag}]` : "Unknown squad";
   };
@@ -541,7 +1035,9 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
       </p>
       {matches.map((m) => {
         const result = results.data.find((r) => r.match_id === m.id);
-        const sides: [string, string, boolean][] = [
+        const files = evidenceRows.filter((e) => e.match_id === m.id);
+        const known = ready(m);
+        const sides: [string, string | null, boolean][] = [
           ["a", m.squad_a, m.squad_a_checked_in],
           ["b", m.squad_b, m.squad_b_checked_in],
         ];
@@ -552,11 +1048,27 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
             </h2>
             <p>
               {squadName(m.squad_a)} vs {squadName(m.squad_b)} ·{" "}
-              {pkt(m.scheduled_at)} · <Badge>{m.status}</Badge>
-              {m.result_published ? ` · Final ${m.score_a}-${m.score_b}` : ""}
+              {pkt(m.scheduled_at)} · Best of {m.best_of}
+              {m.stage === "custom"
+                ? ""
+                : " · " + (m.stage === "group" ? "Group stage" : "Bracket")}{" "}
+              · <Badge>{m.status}</Badge>
+              {m.result_published ? " · " + matchLine(m, squadName) : ""}
             </p>
+            {!known && (
+              <p>
+                This match is waiting for both squads. Check-in and results
+                open once the earlier matches are decided.
+              </p>
+            )}
             <div className="grid2">
               {sides.map(([side, squad, checked]) => {
+                if (!squad)
+                  return (
+                    <div key={side}>
+                      <h3>TBD</h3>
+                    </div>
+                  );
                 const roster = rosters.data.filter((r) => r.squad_id === squad);
                 return (
                   <div key={side}>
@@ -564,6 +1076,7 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
                     {checked ? (
                       <Badge>Checked in</Badge>
                     ) : (
+                      known &&
                       !m.result_published && (
                         <Button
                           action="referee"
@@ -611,7 +1124,7 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
               )}
             </p>
             <div className="grid2 account-tools">
-              {!m.result_published && (
+              {known && !m.result_published && (
                 <details>
                   <summary>Submit result</summary>
                   <AccountForm action="referee" label="Submit result">
@@ -669,6 +1182,16 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
                     required={false}
                   />
                 </AccountForm>
+              </details>
+              <details>
+                <summary>Evidence files ({files.length})</summary>
+                <EvidenceList rows={files} links={links} />
+                <UploadForm
+                  kind="evidence"
+                  target={m.id}
+                  from={from}
+                  label="Upload evidence"
+                />
               </details>
             </div>
           </article>

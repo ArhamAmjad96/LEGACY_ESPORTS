@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Access, SupabaseClient } from "../../lib/access";
+import { mediaUrl } from "../../lib/media";
 import { AccountForm } from "./form";
 import {
   Badge,
@@ -15,6 +16,7 @@ import {
   TournamentForm,
   type Person,
 } from "./parts";
+import { UploadForm } from "./upload";
 
 const from = "/org-admin";
 
@@ -41,8 +43,28 @@ type HostingRequest = {
   created_at: string;
 };
 type Entitlement = { id: string; organization_id: string };
-type ScopedRow = { tournament_id: string; tournaments: { organization_id: string } };
-type ScopedMatch = { id: string; tournaments: { organization_id: string } };
+type OrgMedia = { id: string; logo_path: string; banner_path: string };
+type Announcement = {
+  id: string;
+  organization_id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  published: boolean;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+type Counts = Record<string, number>;
+type OrgAnalytics = {
+  tournaments?: { by_status?: Counts };
+  registrations?: Counts;
+  matches?: Counts;
+  squads_participated?: number;
+  hosting?: Counts;
+  announcements?: Counts;
+};
+const statuses = ["Registration Open", "Upcoming", "Ongoing", "Completed"];
 
 const pkt = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -77,6 +99,238 @@ function CreateOrganization() {
   );
 }
 
+function AnnouncementForm({
+  org,
+  announcement,
+}: {
+  org: string;
+  announcement?: Announcement;
+}) {
+  return (
+    <AccountForm
+      action="announcement"
+      label={announcement ? "Save changes" : "Save announcement"}
+    >
+      <Hidden name="from" value={from} />
+      <Hidden name="scope" value="organization" />
+      <Hidden name="target" value={org} />
+      {announcement && <Hidden name="id" value={announcement.id} />}
+      <Line
+        name="title"
+        label="Title"
+        max={120}
+        value={announcement?.title}
+      />
+      <label>
+        Announcement
+        <textarea
+          name="body"
+          maxLength={4000}
+          required
+          defaultValue={announcement?.body}
+        />
+      </label>
+      <div className="grid2">
+        <label>
+          Visibility
+          <select
+            name="published"
+            defaultValue={announcement?.published ? "true" : "false"}
+          >
+            <option value="false">Draft (only admins see it)</option>
+            <option value="true">Published on your public page</option>
+          </select>
+        </label>
+        <label>
+          Pin to the top
+          <select
+            name="pinned"
+            defaultValue={announcement?.pinned ? "true" : "false"}
+          >
+            <option value="false">No</option>
+            <option value="true">Yes</option>
+          </select>
+        </label>
+      </div>
+    </AccountForm>
+  );
+}
+
+function OrgAnalyticsTiles({ data }: { data: OrgAnalytics }) {
+  const n = (v: number | undefined) => v ?? 0;
+  const byStatus = data.tournaments?.by_status ?? {};
+  const reg = data.registrations ?? {};
+  const matches = data.matches ?? {};
+  const hosting = data.hosting ?? {};
+  const posts = data.announcements ?? {};
+  return (
+    <div className="grid3 staff-stats">
+      {statuses.map((status) => (
+        <Stat key={status} label={status} value={n(byStatus[status])} />
+      ))}
+      <Stat label="Pending registrations" value={n(reg.pending)} />
+      <Stat label="Approved registrations" value={n(reg.approved)} />
+      <Stat
+        label="Rejected / withdrawn"
+        value={`${n(reg.rejected)} / ${n(reg.withdrawn)}`}
+      />
+      <Stat label="Matches scheduled" value={n(matches.scheduled)} />
+      <Stat label="Matches completed" value={n(matches.completed)} />
+      <Stat label="Squads participated" value={n(data.squads_participated)} />
+      <Stat
+        label="Hosting entitlements"
+        value={`${n(hosting.available)} available · ${n(hosting.used)} used`}
+      />
+      <Stat label="Hosting requests pending" value={n(hosting.pending)} />
+      <Stat
+        label="Announcements"
+        value={`${n(posts.published)} published · ${n(posts.drafts)} drafts`}
+      />
+    </div>
+  );
+}
+
+function MediaSection({
+  org,
+  media,
+}: {
+  org: OrgRow;
+  media: OrgMedia | undefined;
+}) {
+  const logo = mediaUrl(media?.logo_path);
+  const banner = mediaUrl(media?.banner_path);
+  return (
+    <>
+      <h3>Logo and banner</h3>
+      {banner && (
+        <img
+          className="b"
+          src={banner}
+          alt={org.name + " banner"}
+          loading="lazy"
+        />
+      )}
+      {logo ? (
+        <div className="profile">
+          <img
+            className="s"
+            src={logo}
+            alt={org.name + " logo"}
+            width={125}
+            height={125}
+            loading="lazy"
+          />
+        </div>
+      ) : (
+        !banner && <p>No logo or banner yet.</p>
+      )}
+      <div className="grid2 account-tools">
+        <details>
+          <summary>{logo ? "Change logo" : "Upload logo"}</summary>
+          <p>A square PNG, JPEG or WebP image works best.</p>
+          <UploadForm
+            kind="organization-logo"
+            target={org.id}
+            from={from}
+            label="Upload logo"
+          />
+          {logo && (
+            <Button
+              action="set-media"
+              label="Remove logo"
+              from={from}
+              fields={{ kind: "organization-logo", target: org.id, path: "" }}
+            />
+          )}
+        </details>
+        <details>
+          <summary>{banner ? "Change banner" : "Upload banner"}</summary>
+          <p>A wide image, about twice as wide as it is tall, works best.</p>
+          <UploadForm
+            kind="organization-banner"
+            target={org.id}
+            from={from}
+            label="Upload banner"
+          />
+          {banner && (
+            <Button
+              action="set-media"
+              label="Remove banner"
+              from={from}
+              fields={{
+                kind: "organization-banner",
+                target: org.id,
+                path: "",
+              }}
+            />
+          )}
+        </details>
+      </div>
+    </>
+  );
+}
+
+function AnnouncementsSection({
+  org,
+  items,
+  failed,
+}: {
+  org: string;
+  items: Announcement[];
+  failed: boolean;
+}) {
+  return (
+    <>
+      <h3>Announcements ({items.length})</h3>
+      {failed ? (
+        <DataError />
+      ) : !items.length ? (
+        <p>No announcements yet.</p>
+      ) : (
+        <div className="staff-list">
+          {items.map((a) => (
+            <article key={a.id} className="account-tile staff-row">
+              <div>
+                <h3>{a.title}</h3>
+                <p>
+                  <Badge muted={!a.published}>
+                    {a.published ? "Published" : "Draft"}
+                  </Badge>{" "}
+                  {a.pinned && <Badge>Pinned</Badge>}{" "}
+                  · {pkt(a.published_at ?? a.updated_at ?? a.created_at)}
+                </p>
+                <details>
+                  <summary>Edit</summary>
+                  <AnnouncementForm org={org} announcement={a} />
+                </details>
+              </div>
+              {!a.published_at && (
+                <div className="actions">
+                  <Button
+                    action="delete-announcement"
+                    label="Delete draft"
+                    from={from}
+                    fields={{ id: a.id }}
+                  />
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+      <details>
+        <summary>Post an announcement</summary>
+        <p>
+          Published announcements appear on your organization&apos;s public
+          page. Once published, an announcement can be hidden again by saving
+          it as a draft, but not deleted.
+        </p>
+        <AnnouncementForm org={org} />
+      </details>
+    </>
+  );
+}
+
 export async function OrgAdminWorkspace({
   client,
   access,
@@ -97,8 +351,16 @@ export async function OrgAdminWorkspace({
       </>
     );
 
-  const [orgs, tournaments, entitlements, requests, approved, matches, people] =
-    await Promise.all([
+  const [
+    orgs,
+    tournaments,
+    entitlements,
+    requests,
+    people,
+    media,
+    announcements,
+    analytics,
+  ] = await Promise.all([
       client
         .from("organizations")
         .select("id,slug,name,bio,unlimited_hosting")
@@ -124,21 +386,28 @@ export async function OrgAdminWorkspace({
         .order("created_at", { ascending: false })
         .limit(50)
         .returns<HostingRequest[]>(),
-      client
-        .from("tournament_registrations")
-        .select("tournament_id,tournaments!inner(organization_id)")
-        .eq("status", "approved")
-        .in("tournaments.organization_id", orgIds)
-        .returns<ScopedRow[]>(),
-      client
-        .from("matches")
-        .select("id,tournaments!inner(organization_id)")
-        .in("tournaments.organization_id", orgIds)
-        .returns<ScopedMatch[]>(),
       Promise.all(
         orgIds.map((id) =>
           client.rpc("scope_people", { p_kind: "organization", p_id: id }),
         ),
+      ),
+      client
+        .from("organizations")
+        .select("id,logo_path,banner_path")
+        .in("id", orgIds)
+        .returns<OrgMedia[]>(),
+      client
+        .from("announcements")
+        .select(
+          "id,organization_id,title,body,pinned,published,published_at,created_at,updated_at",
+        )
+        .eq("scope", "organization")
+        .in("organization_id", orgIds)
+        .order("pinned", { ascending: false })
+        .order("created_at", { ascending: false })
+        .returns<Announcement[]>(),
+      Promise.all(
+        orgIds.map((id) => client.rpc("organization_analytics", { p_org: id })),
       ),
     ]);
   if (
@@ -146,8 +415,6 @@ export async function OrgAdminWorkspace({
     tournaments.error ||
     entitlements.error ||
     requests.error ||
-    approved.error ||
-    matches.error ||
     people.some((p) => p.error)
   )
     return <DataError />;
@@ -166,31 +433,27 @@ export async function OrgAdminWorkspace({
         const orgRequests = requests.data
           .filter((r) => r.organization_id === o.id)
           .slice(0, 10);
+        const stats = analytics[orgIds.indexOf(o.id)];
+        const posts = (announcements.data ?? []).filter(
+          (a) => a.organization_id === o.id,
+        );
         return (
           <article key={o.id} className="account-tile">
             <h2>
               <Link href={"/organizations/" + o.slug}>{o.name}</Link>
             </h2>
             {o.bio && <p>{o.bio}</p>}
-            <div className="grid3 staff-stats">
-              <Stat label="Tournaments" value={own.length} />
-              <Stat
-                label="Approved registrations"
-                value={
-                  approved.data.filter(
-                    (r) => r.tournaments.organization_id === o.id,
-                  ).length
-                }
-              />
-              <Stat
-                label="Matches"
-                value={
-                  matches.data.filter(
-                    (m) => m.tournaments.organization_id === o.id,
-                  ).length
-                }
-              />
-            </div>
+            <h3>Analytics</h3>
+            {stats && !stats.error && stats.data ? (
+              <OrgAnalyticsTiles data={stats.data as OrgAnalytics} />
+            ) : (
+              <>
+                <div className="grid3 staff-stats">
+                  <Stat label="Tournaments" value={own.length} />
+                </div>
+                <DataError />
+              </>
+            )}
             <details>
               <summary>Edit profile</summary>
               <AccountForm action="update-organization" label="Save profile">
@@ -200,6 +463,21 @@ export async function OrgAdminWorkspace({
                 <Bio value={o.bio} />
               </AccountForm>
             </details>
+
+            {media.error ? (
+              <DataError />
+            ) : (
+              <MediaSection
+                org={o}
+                media={media.data.find((m) => m.id === o.id)}
+              />
+            )}
+
+            <AnnouncementsSection
+              org={o.id}
+              items={posts}
+              failed={!!announcements.error}
+            />
 
             <h3>Organization Admins</h3>
             <PeopleList

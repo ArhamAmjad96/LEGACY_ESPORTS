@@ -2,6 +2,8 @@ import Site from "../site";
 import { AccountView, PublicDirectory, accountSections } from "../account/views";
 import { dashboardLink, getRequestAccess } from "../../lib/access";
 import { supabaseConfig } from "../../lib/supabase-config";
+import { LiveNews, LiveRankings } from "../live/platform";
+import { LiveTournaments } from "../live/tournaments";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +17,7 @@ export default async function Page({
 }) {
   const { path = [] } = await params;
   const query = await searchParams;
-  const [kind, slug] = path;
+  const [kind, slug, tab] = path;
   const configured = !!supabaseConfig();
   const demo =
     process.env.LEGACY_DEMO === "1" ||
@@ -44,6 +46,12 @@ export default async function Page({
           slug={slug}
           query={typeof query.q === "string" ? query.q : ""}
         />
+      ) : !demo && kind === "news" && !slug ? (
+        <LiveNews />
+      ) : !demo && kind === "rankings" && !slug ? (
+        <LiveRankings />
+      ) : !demo && kind === "tournaments" && path.length <= 3 ? (
+        <LiveTournaments slug={slug} tab={tab} />
       ) : !demo && kind ? (
         <section className="section">
           <h2>{kind.replaceAll("-", " ")}</h2>

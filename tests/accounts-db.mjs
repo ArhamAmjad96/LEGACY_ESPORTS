@@ -328,6 +328,272 @@ try {
   console.log(
     "Scoped roles: migration from the 3-role model, sign-up as Player, no self-promotion, organization isolation, hosting entitlements, last-admin protection, tournament, referee, squad and player permissions, private IDs and visitor read-only checks passed.",
   );
+
+  // =================== Competition tools migration ===================
+  await asOperator();
+  // Supabase-like Storage schema.
+  await db.exec(`
+    create schema storage;
+    create table storage.buckets (id text primary key, name text not null, public boolean default false,
+      file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id),
+      name text not null, owner uuid default auth.uid(), unique (bucket_id, name));
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to anon, authenticated;
+    grant select, insert, update, delete on storage.objects to authenticated;
+  `);
+  await db.exec(await migration("202612280001_competition_tools"));
+  assert.deepEqual(await rows("select id, public, file_size_limit::int as size from storage.buckets order by id"), [
+    { id: "evidence", public: false, size: 10485760 },
+    { id: "media", public: true, size: 2097152 },
+  ]);
+  assert.deepEqual(await rows("select stage, winner from public.matches where id = $1", [match]), [{ stage: "custom", winner: nova }]);
+
+  // ---------- Groups and brackets ----------
+  await as("founder");
+  const cup = await value(saveTournament, [null, "stage-cup", "Stage Cup", null, "Mobile Legends: Bang Bang", "Ongoing", "", 16, null, "", true]);
+  await asOperator(); // fixture squads; registration rules are covered above
+  const seeds = [];
+  for (const [i, tag] of ["ALP", "BRV", "CHR", "DLT", "ECH"].entries()) {
+    const squad = await value("insert into public.squads(slug,name,tag) values ($1,$2,$3) returning id", [tag.toLowerCase() + "-squad", "Squad " + tag, tag]);
+    await db.query(
+      "insert into public.tournament_registrations(tournament_id,squad_id,status,created_at) values ($1,$2,'approved',now() + make_interval(secs => $3))",
+      [cup, squad, i],
+    );
+    seeds.push(squad);
+  }
+  await as("ta");
+  await assert.rejects(db.query("select public.generate_groups($1,2)", [cup]), /Tournament Admin access required/);
+  await as("organizerTwo");
+  await assert.rejects(db.query("select public.generate_bracket($1)", [cup]), /Tournament Admin access required/);
+  await as("founder");
+  await assert.rejects(db.query("select public.generate_groups($1,3)", [cup]), /at least 2 approved squads/);
+  await assert.rejects(db.query("select public.generate_groups($1,2,2)", [cup]), /Series length/);
+  assert.equal(await value("select public.generate_groups($1,2)", [cup]), 4);
+  await assert.rejects(db.query("select public.generate_groups($1,2)", [cup]), /already has a group stage/);
+  assert.deepEqual(
+    await rows("select group_label, array_agg(squad_id order by seed) as squads from public.tournament_groups where tournament_id = $1 group by 1 order by 1", [cup]),
+    [
+      { group_label: "A", squads: [seeds[0], seeds[3], seeds[4]] },
+      { group_label: "B", squads: [seeds[1], seeds[2]] },
+    ],
+    "snake seeding",
+  );
+  assert.equal(
+    await value(`select count(distinct least(squad_a::text, squad_b::text) || greatest(squad_a::text, squad_b::text))::int
+                 from public.matches where tournament_id = $1 and stage = 'group'`, [cup]),
+    4,
+    "every pair in a group meets once",
+  );
+  await assert.rejects(db.query("select public.generate_bracket($1,null,3,2)", [cup]), /Publish every group match result first/);
+  // Squad A of each group match wins 1-0. The Super Admin may verify their own submission.
+  for (const { id: m } of await rows("select id from public.matches where tournament_id = $1 and stage = 'group' order by round, id", [cup])) {
+    await db.query("select public.referee_action($1,'submit',1,0)", [m]);
+    await db.query("select public.review_match_result($1,'verify')", [m]);
+    await db.query("select public.review_match_result($1,'publish')", [m]);
+  }
+  await asVisitor();
+  const standings = await rows(`select group_label, squad_id, played, points, "position" from public.group_standings($1)`, [cup]);
+  assert.equal(standings.length, 5);
+  assert.deepEqual(standings.filter((s) => s.group_label === "B").map((s) => s.played), [1, 1]);
+  assert.equal(await value("select count(*)::int from public.tournament_groups where tournament_id = $1", [cup]), 5);
+  await as("founder");
+  assert.equal(await value("select public.generate_bracket($1,null,3,2)", [cup]), 3);
+  const top = (g, p) => standings.find((s) => s.group_label === g && s.position === p).squad_id;
+  assert.deepEqual(
+    await rows("select squad_a, squad_b from public.matches where tournament_id = $1 and stage = 'bracket' and bracket_round = 1 order by bracket_position", [cup]),
+    [
+      { squad_a: top("A", 1), squad_b: top("B", 2) },
+      { squad_a: top("B", 1), squad_b: top("A", 2) },
+    ],
+    "group winners seeded apart",
+  );
+  await assert.rejects(db.query("select public.reset_stage($1,'group')", [cup]), /cannot be removed/);
+  await db.query("select public.reset_stage($1,'bracket')", [cup]);
+  assert.equal(await value("select public.generate_bracket($1)", [cup]), 7);
+  assert.deepEqual(
+    await rows("select round, count(*)::int as n from public.matches where tournament_id = $1 and stage = 'bracket' group by round order by min(bracket_round)", [cup]),
+    [{ round: "Quarterfinal", n: 4 }, { round: "Semifinal", n: 2 }, { round: "Final", n: 1 }],
+  );
+  const bracket = await rows(
+    "select id, bracket_round as r, bracket_position as p, squad_a, squad_b, status, winner from public.matches where tournament_id = $1 and stage = 'bracket' order by 2, 3",
+    [cup],
+  );
+  assert.deepEqual(bracket.filter((m) => m.r === 1).map((m) => m.status), ["bye", "scheduled", "bye", "bye"], "top seeds get byes");
+  const [semiOne, semiTwo] = bracket.filter((m) => m.r === 2);
+  assert.deepEqual([semiOne.squad_a, semiOne.squad_b], [seeds[0], null]);
+  assert.deepEqual([semiTwo.squad_a, semiTwo.squad_b], [seeds[1], seeds[2]]);
+  const quarter = bracket.find((m) => m.r === 1 && m.p === 2);
+  assert.deepEqual([quarter.squad_a, quarter.squad_b], [seeds[3], seeds[4]]);
+  await assert.rejects(db.query("select public.referee_action($1,'checkin_a')", [semiOne.id]), /waiting for both squads/);
+  await assert.rejects(db.query("select public.referee_action($1,'submit',1,1)", [quarter.id]), /needs a winner/);
+  await assert.rejects(db.query("select public.save_match($1,$2,'Moved',$3,$4,null)", [cup, quarter.id, seeds[0], seeds[1]]), /part of a group or bracket/);
+  await assert.rejects(db.query("select public.schedule_match($1,now(),3)", [bracket[0].id]), /already completed/);
+  await db.query("select public.schedule_match($1,'2027-01-10 18:00+05',5)", [semiTwo.id]);
+  await db.query("select public.referee_action($1,'submit',1,2)", [quarter.id]);
+  await db.query("select public.review_match_result($1,'verify')", [quarter.id]);
+  await db.query("select public.review_match_result($1,'publish')", [quarter.id]);
+  assert.deepEqual(await rows("select squad_a, squad_b, best_of from public.matches where id = $1", [semiOne.id]), [
+    { squad_a: seeds[0], squad_b: seeds[4], best_of: 3 },
+  ], "winner advances");
+  assert.equal(await value("select winner from public.matches where id = $1", [quarter.id]), seeds[4]);
+  assert.equal(await value("select best_of from public.matches where id = $1", [semiTwo.id]), 5);
+  await assert.rejects(db.query("select public.reset_stage($1,'bracket')", [cup]), /cannot be removed/);
+
+  // ---------- Announcements ----------
+  const save = "select public.save_announcement($1,$2,$3,$4,$5,$6,$7)";
+  await as("organizerTwo");
+  await assert.rejects(db.query(save, [null, "organization", legacyArena, "Hijack", "Text", false, true]), /cannot post announcements/);
+  const rivalNews = await value(save, [null, "organization", rival, "Tryouts open", "Send your roster.", false, false]);
+  await asVisitor();
+  assert.equal(await value("select count(*)::int from public.announcements"), 0, "drafts are private");
+  await as("organizerTwo");
+  await db.query(save, [rivalNews, "platform", null, "Tryouts open", "Send your roster.", true, true]);
+  assert.deepEqual(await rows("select scope, organization_id, pinned, published from public.announcements where id = $1", [rivalNews]), [
+    { scope: "organization", organization_id: rival, pinned: true, published: true },
+  ], "scope never changes");
+  await assert.rejects(db.query("select public.delete_announcement($1)", [rivalNews]), /Unpublish it instead/);
+  await as("organizer");
+  await assert.rejects(db.query("select public.delete_announcement($1)", [rivalNews]), /Announcement not found/);
+  await as("ta");
+  const springNews = await value(save, [null, "tournament", spring, "Check-in rules", "Arrive 30 minutes early.", false, true]);
+  await as("p1");
+  await assert.rejects(db.query(save, [null, "tournament", spring, "Fake", "Fake news", false, true]), /cannot post announcements/);
+  await as("admin");
+  await assert.rejects(db.query(save, [null, "platform", null, "News", "Body", false, true]), /cannot post announcements/);
+  await as("founder");
+  const draft = await value(save, [null, "platform", null, "Season launch", "Coming soon.", false, false]);
+  await db.query("select public.delete_announcement($1)", [draft]);
+  await db.query(save, [null, "platform", null, "Season launch", "Registrations are open.", true, true]);
+  const secretDraft = await value("select id from public.tournaments where slug = 'secret-draft'");
+  await db.query(save, [null, "tournament", secretDraft, "Hidden", "Not public yet.", false, true]);
+  await asVisitor();
+  assert.deepEqual(
+    (await rows("select scope from public.announcements order by scope")).map((r) => r.scope),
+    ["organization", "platform", "tournament"],
+    "visitors see published announcements of published tournaments only",
+  );
+  assert.equal(await value("select tournament_id from public.announcements where scope = 'tournament'"), spring);
+  void springNews;
+
+  // ---------- Uploads ----------
+  const logo = `organizations/${legacyArena}/logo-abc123.png`;
+  await as("organizer");
+  await db.query("insert into storage.objects(bucket_id,name) values ('media',$1)", [logo]);
+  await assert.rejects(db.query("insert into storage.objects(bucket_id,name) values ('media',$1)", [`organizations/${rival}/logo-x1.png`]), /row-level security/);
+  await assert.rejects(db.query("insert into storage.objects(bucket_id,name) values ('media',$1)", [`organizations/${legacyArena}/logo-../x.png`]), /row-level security/);
+  await assert.rejects(db.query("insert into storage.objects(bucket_id,name) values ('media',$1)", [`organizations/${legacyArena}/logo-x.exe`]), /row-level security/);
+  await db.query("select public.set_media('organization-logo',$1,$2)", [legacyArena, logo]);
+  await assert.rejects(db.query("select public.set_media('organization-banner',$1,$2)", [legacyArena, logo]), /Invalid file path/);
+  await assert.rejects(db.query("select public.set_media('organization-logo',$1,$2)", [rival, `organizations/${rival}/logo-x1.png`]), /Invalid file path|access required/);
+  await assert.rejects(db.query("update public.organizations set logo_path = '' where id = $1", [legacyArena]), /permission denied/);
+  await as("p1");
+  await assert.rejects(db.query("select public.set_media('squad-logo',$1,$2)", [abyss, `squads/${abyss}/logo-a1.webp`]), /Invalid file path/);
+  await db.query("insert into storage.objects(bucket_id,name) values ('media',$1)", [`squads/${nova}/logo-n1.webp`]);
+  await db.query("select public.set_media('squad-logo',$1,$2)", [nova, `squads/${nova}/logo-n1.webp`]);
+  await asVisitor();
+  assert.deepEqual(await rows("select logo_path from public.organizations where id = $1", [legacyArena]), [{ logo_path: logo }]);
+  assert.equal(await value("select logo_path from public.squads where id = $1", [nova]), `squads/${nova}/logo-n1.webp`);
+  const proof = `matches/${rematch}/clip-1.pdf`;
+  await as("p1");
+  await assert.rejects(db.query("insert into storage.objects(bucket_id,name) values ('evidence',$1)", [proof]), /row-level security/);
+  await assert.rejects(db.query("select public.add_match_evidence($1,$2)", [rematch, proof]), /Referee or Tournament Admin/);
+  await as("referee");
+  await db.query("insert into storage.objects(bucket_id,name) values ('evidence',$1)", [proof]);
+  await db.query("select public.add_match_evidence($1,$2,'Final lobby')", [rematch, proof]);
+  await assert.rejects(db.query("select public.add_match_evidence($1,$2)", [rematch, `matches/${match}/clip-2.pdf`]), /Referee or Tournament Admin/);
+  await as("ta");
+  assert.equal(await value("select count(*)::int from storage.objects where bucket_id = 'evidence'"), 1);
+  assert.equal(await value("select count(*)::int from public.match_evidence"), 1);
+  await as("p1");
+  assert.equal(await value("select count(*)::int from storage.objects where bucket_id = 'evidence'"), 0, "evidence is private");
+  assert.equal(await value("select count(*)::int from public.match_evidence"), 0);
+
+  // ---------- Analytics ----------
+  await as("admin");
+  const platform = await value("select public.platform_analytics()");
+  assert.deepEqual(Object.keys(platform).sort(), ["organizations", "players", "tournaments", "users"], "only granted modules");
+  assert.equal(platform.users.accounts, 12);
+  assert.equal(platform.tournaments.matches.bye, 3);
+  await as("p1");
+  await assert.rejects(db.query("select public.platform_analytics()"), /Platform access required/);
+  assert.deepEqual(await value("select public.squad_analytics($1)", [nova]), {
+    played: 1, wins: 1, draws: 0, losses: 0, win_rate: 100,
+    tournaments_entered: 1, tournaments_approved: 1, starters: 5, substitutes: 0,
+  });
+  await assert.rejects(db.query("select public.squad_analytics($1)", [abyss]), /Squad Leader access required/);
+  await as("organizer");
+  const orgStats = await value("select public.organization_analytics($1)", [legacyArena]);
+  assert.equal(orgStats.registrations.approved, 2);
+  assert.equal(orgStats.squads_participated, 2);
+  await as("organizerTwo");
+  await assert.rejects(db.query("select public.organization_analytics($1)", [legacyArena]), /Organization Admin access required/);
+  await as("ta");
+  const tStats = await value("select public.tournament_analytics($1)", [spring]);
+  assert.equal(tStats.registrations.capacity, 16);
+  assert.equal(tStats.check_in_rate, 50);
+  assert.equal(tStats.evidence_files, 1);
+  await as("referee");
+  await assert.rejects(db.query("select public.tournament_analytics($1)", [spring]), /Tournament Admin access required/);
+
+  // ---------- Support requests ----------
+  await as("p3");
+  const ticket = await value("select public.open_ticket('Cannot join squad','squad','The invite button fails.')");
+  await as("p4");
+  assert.equal(await value("select count(*)::int from public.support_tickets"), 0);
+  assert.equal(await value("select count(*)::int from public.support_messages"), 0);
+  await assert.rejects(db.query("select public.reply_ticket($1,'Me too')", [ticket]), /not found/);
+  for (let i = 0; i < 5; i++) await db.query("select public.open_ticket($1,'other','Testing the request limit')", [`Request ${i + 1}`]);
+  await assert.rejects(db.query("select public.open_ticket('One more','other','Testing the request limit')"), /5 open support requests/);
+  await as("founder");
+  await db.query("select public.set_platform_staff($1,array['support','rankings'],'grant')", [email("fan")]);
+  await as("fan");
+  assert.equal(await value("select count(*)::int from public.support_tickets"), 6);
+  await db.query("select public.reply_ticket($1,'Fixed now, please try again.')", [ticket]);
+  assert.equal(await value("select status from public.support_tickets where id = $1", [ticket]), "answered");
+  await as("p3");
+  assert.deepEqual((await rows("select staff from public.support_messages order by created_at")).map((r) => r.staff), [false, true]);
+  await db.query("select public.reply_ticket($1,'Works, thanks.')", [ticket]);
+  assert.equal(await value("select status from public.support_tickets where id = $1", [ticket]), "open");
+  await assert.rejects(db.query("select public.set_ticket_status($1,'answered')", [ticket]), /not found/);
+  await db.query("select public.set_ticket_status($1,'closed')", [ticket]);
+  await assert.rejects(db.query("select public.reply_ticket($1,'Again')", [ticket]), /closed/);
+  await asVisitor();
+  await assert.rejects(db.query("select * from public.support_tickets"), /permission denied/);
+
+  // ---------- Rankings ----------
+  const season = "select public.save_ranking_season($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)";
+  await as("admin");
+  await assert.rejects(db.query(season, [null, "season-one", "Season One", "2020-01-01", null, 3, 1, 0, "active", true]), /Rankings access required/);
+  await as("fan");
+  const one = await value(season, [null, "season-one", "Season One", "2020-01-01", null, 3, 1, 0, "active", true]);
+  await assert.rejects(db.query(season, [null, "season-two", "Season Two", "2030-01-01", null, 3, 1, 0, "active", false]), /Close the current active season/);
+  assert.equal(await value("select public.recompute_rankings($1)", [one]), 7);
+  await db.query("select public.adjust_ranking($1,$2,5,'Fair play award')", [one, abyss]);
+  await assert.rejects(db.query("select public.adjust_ranking($1,$2,0,'Nothing')", [one, abyss]), /ranking_adjustments_points_check/);
+  await asVisitor();
+  const table = await rows("select squad_id, played, wins, points, adjustment, rank from public.ranking_entries order by rank");
+  assert.equal(table.length, 7);
+  assert.deepEqual(table.find((r) => r.squad_id === nova), { squad_id: nova, played: 1, wins: 1, points: 3, adjustment: 0, rank: table.find((r) => r.squad_id === nova).rank });
+  assert.equal(table.find((r) => r.squad_id === abyss).points, 5, "adjustments count");
+  await assert.rejects(db.query("select * from public.ranking_adjustments"), /permission denied/);
+  await as("fan");
+  await db.query(season, [one, "season-one", "Season One", "2020-01-01", null, 2, 1, 0, "active", true]);
+  assert.equal(await value("select rules_version from public.ranking_seasons where id = $1", [one]), 2, "points change bumps the rule version");
+  await db.query(season, [one, "season-one", "Season One", "2020-01-01", "2026-12-31", 2, 1, 0, "closed", true]);
+  await assert.rejects(db.query("select public.recompute_rankings($1)", [one]), /Closed seasons/);
+  await assert.rejects(db.query(season, [one, "season-one", "Season One", "2020-01-01", "2026-12-31", 3, 1, 0, "closed", true]), /closed season keeps/);
+  await as("p1");
+  await assert.rejects(db.query("select public.recompute_rankings($1)", [one]), /Rankings access required/);
+
+  // ---------- Everything is audited ----------
+  await as("founder");
+  for (const action of ["stage:groups", "stage:bracket", "stage:reset", "announcement:create", "media:organization-logo", "match:evidence", "support:reply", "rankings:adjust"])
+    assert.ok(await value("select count(*)::int from public.audit_logs where action = $1", [action]), action + " is audited");
+
+  console.log(
+    "Competition tools: groups, brackets with byes and advancement, announcements, uploads, analytics, support requests and rankings checks passed.",
+  );
 } finally {
   await db.close();
 }

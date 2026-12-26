@@ -20,6 +20,7 @@ import {
   Saved,
   Stat,
   TournamentForm,
+  tournamentStatuses,
   type AuditRow,
   type Person,
 } from "./parts";
@@ -96,25 +97,11 @@ function NoAccess() {
 export async function SuperAdminWorkspace({ client, access, saved }: Props) {
   if (access.platform_role !== "super_admin") return <NoAccess />;
   const from: From = "/super-admin";
-  const [accounts, orgs, tournaments, pending, staff] = await Promise.all([
-    client.from("accounts").select("user_id", { count: "exact", head: true }),
-    client.from("organizations").select("id", { count: "exact", head: true }),
-    client.from("tournaments").select("id", { count: "exact", head: true }),
-    client
-      .from("hosting_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "pending"),
-    client.rpc("scope_people", { p_kind: "platform" }),
-  ]);
+  const staff = await client.rpc("scope_people", { p_kind: "platform" });
   return (
     <>
       <Saved show={saved} />
-      <div className="grid3 staff-stats">
-        <Stat label="Accounts" value={accounts.count ?? 0} />
-        <Stat label="Organizations" value={orgs.count ?? 0} />
-        <Stat label="Tournaments" value={tournaments.count ?? 0} />
-        <Stat label="Pending hosting requests" value={pending.count ?? 0} />
-      </div>
+      <Analytics client={client} />
 
       <h2>Platform Staff</h2>
       <div className="account-tile">
@@ -184,6 +171,7 @@ export async function StaffWorkspace({ client, access, saved }: Props) {
           </p>
         )}
       </div>
+      {access.permissions.length > 0 && <Analytics client={client} />}
       <Modules client={client} access={access} from="/admin" />
     </>
   );
@@ -216,18 +204,16 @@ async function Modules({
       {can(access, "players") && (
         <PlayersModule client={client} from={from} />
       )}
+      {can(access, "content") && (
+        <ContentModule client={client} from={from} />
+      )}
+      {can(access, "support") && (
+        <SupportModule client={client} from={from} />
+      )}
+      {can(access, "rankings") && (
+        <RankingsModule client={client} from={from} />
+      )}
       {can(access, "audit") && <AuditModule client={client} />}
-      {(["content", "support", "rankings"] as const)
-        .filter((key) => can(access, key))
-        .map((key) => (
-          <div key={key} className="account-tile">
-            <h2>{permissionLabel(key)}</h2>
-            <p>
-              This module is granted, but its tools are not built yet. They
-              will use this permission when they arrive.
-            </p>
-          </div>
-        ))}
     </>
   );
 }
@@ -659,6 +645,902 @@ async function AuditModule({ client }: { client: SupabaseClient }) {
     <>
       <h2>Audit log</h2>
       {result.error ? <DataError /> : <AuditList rows={result.data} />}
+    </>
+  );
+}
+
+// Shared formatting helpers for the modules below.
+const pkt = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", {
+    timeZone: "Asia/Karachi",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }) + " PKT";
+const day = (date: string) =>
+  new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+const n = (value: unknown) => (typeof value === "number" ? value : 0);
+
+function Paragraphs({ text }: { text: string }) {
+  return (
+    <>
+      {text
+        .split(/\n{2,}/)
+        .map((block) => block.trim())
+        .filter(Boolean)
+        .map((block, i) => (
+          <p key={i}>
+            {block.split("\n").map((line, j) => (
+              <span key={j}>
+                {j > 0 && <br />}
+                {line}
+              </span>
+            ))}
+          </p>
+        ))}
+    </>
+  );
+}
+
+function TrueFalse({
+  name,
+  label,
+  value,
+  yes,
+  no,
+}: {
+  name: string;
+  label: string;
+  value: boolean;
+  yes: string;
+  no: string;
+}) {
+  return (
+    <label>
+      {label}
+      <select name={name} defaultValue={value ? "true" : "false"}>
+        <option value="false">{no}</option>
+        <option value="true">{yes}</option>
+      </select>
+    </label>
+  );
+}
+
+// Analytics -----------------------------------------------------------------
+
+type Counts = Record<string, number>;
+type PlatformAnalytics = {
+  users?: {
+    accounts: number;
+    suspended: number;
+    new_7_days: number;
+    new_30_days: number;
+    weekly_signups: { week: string; count: number }[] | null;
+  };
+  organizations?: {
+    total: number;
+    without_admin: number;
+    unlimited_hosting: number;
+  };
+  tournaments?: {
+    by_status: Counts | null;
+    published: number;
+    registrations: Counts | null;
+    matches: Counts | null;
+    results_to_review: number;
+    reports_30_days: number;
+  };
+  hosting?: {
+    pending: number;
+    approved: number;
+    rejected: number;
+    available: number;
+    used: number;
+  };
+  players?: {
+    profiles: number;
+    linked_to_account: number;
+    squads: number;
+    active_members: number;
+  };
+  content?: { published: number; drafts: number };
+  support?: { open: number; answered: number; closed: number };
+  rankings?: { seasons: number; active_season: string | null };
+};
+
+/** Counts for the modules this account holds, from one database call. */
+async function Analytics({ client }: { client: SupabaseClient }) {
+  const { data, error } = await client.rpc("platform_analytics");
+  if (error || !data)
+    return (
+      <>
+        <h2>Analytics</h2>
+        <DataError />
+      </>
+    );
+  const a = data as PlatformAnalytics;
+  const weeks = a.users?.weekly_signups ?? [];
+  return (
+    <>
+      <h2>Analytics</h2>
+      {a.users && (
+        <>
+          <h3>Users</h3>
+          <div className="grid3 staff-stats">
+            <Stat label="Accounts" value={n(a.users.accounts)} />
+            <Stat label="Suspended" value={n(a.users.suspended)} />
+            <Stat label="New in 7 days" value={n(a.users.new_7_days)} />
+            <Stat label="New in 30 days" value={n(a.users.new_30_days)} />
+          </div>
+          {weeks.length > 0 && (
+            <details className="account-tile">
+              <summary>Sign-ups per week (last 8 weeks)</summary>
+              <ul className="audit-list">
+                {weeks.map((w) => (
+                  <li key={w.week}>
+                    Week of {day(w.week.slice(0, 10))} ·{" "}
+                    <strong>{n(w.count)}</strong>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+      {a.organizations && (
+        <>
+          <h3>Organizations</h3>
+          <div className="grid3 staff-stats">
+            <Stat label="Organizations" value={n(a.organizations.total)} />
+            <Stat
+              label="Without an admin"
+              value={n(a.organizations.without_admin)}
+            />
+            <Stat
+              label="Unlimited hosting"
+              value={n(a.organizations.unlimited_hosting)}
+            />
+          </div>
+        </>
+      )}
+      {a.tournaments && (
+        <>
+          <h3>Tournaments</h3>
+          <div className="grid3 staff-stats">
+            {tournamentStatuses.map((status) => (
+              <Stat
+                key={status}
+                label={status}
+                value={n(a.tournaments?.by_status?.[status])}
+              />
+            ))}
+            <Stat label="Published" value={n(a.tournaments.published)} />
+            <Stat
+              label="Registrations pending / approved"
+              value={`${n(a.tournaments.registrations?.pending)} / ${n(
+                a.tournaments.registrations?.approved,
+              )}`}
+            />
+            <Stat
+              label="Registrations rejected / withdrawn"
+              value={`${n(a.tournaments.registrations?.rejected)} / ${n(
+                a.tournaments.registrations?.withdrawn,
+              )}`}
+            />
+            <Stat
+              label="Matches scheduled / completed / byes"
+              value={`${n(a.tournaments.matches?.scheduled)} / ${n(
+                a.tournaments.matches?.completed,
+              )} / ${n(a.tournaments.matches?.bye)}`}
+            />
+            <Stat
+              label="Results to review"
+              value={n(a.tournaments.results_to_review)}
+            />
+            <Stat
+              label="Disputes and incidents (30 days)"
+              value={n(a.tournaments.reports_30_days)}
+            />
+          </div>
+        </>
+      )}
+      {a.hosting && (
+        <>
+          <h3>Hosting</h3>
+          <div className="grid3 staff-stats">
+            <Stat label="Pending requests" value={n(a.hosting.pending)} />
+            <Stat
+              label="Approved / rejected"
+              value={`${n(a.hosting.approved)} / ${n(a.hosting.rejected)}`}
+            />
+            <Stat
+              label="Entitlements available / used"
+              value={`${n(a.hosting.available)} / ${n(a.hosting.used)}`}
+            />
+          </div>
+        </>
+      )}
+      {a.players && (
+        <>
+          <h3>Players and squads</h3>
+          <div className="grid3 staff-stats">
+            <Stat label="Player profiles" value={n(a.players.profiles)} />
+            <Stat
+              label="Linked to an account"
+              value={n(a.players.linked_to_account)}
+            />
+            <Stat label="Squads" value={n(a.players.squads)} />
+            <Stat
+              label="Active roster spots"
+              value={n(a.players.active_members)}
+            />
+          </div>
+        </>
+      )}
+      {(a.content || a.support || a.rankings) && (
+        <>
+          <h3>Content, support and rankings</h3>
+          <div className="grid3 staff-stats">
+            {a.content && (
+              <Stat
+                label="News published / drafts"
+                value={`${n(a.content.published)} / ${n(a.content.drafts)}`}
+              />
+            )}
+            {a.support && (
+              <Stat
+                label="Support open / answered / closed"
+                value={`${n(a.support.open)} / ${n(a.support.answered)} / ${n(
+                  a.support.closed,
+                )}`}
+              />
+            )}
+            {a.rankings && (
+              <Stat
+                label={`Ranking seasons · ${
+                  a.rankings.active_season
+                    ? "active: " + a.rankings.active_season
+                    : "none active"
+                }`}
+                value={n(a.rankings.seasons)}
+              />
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+// Website content: platform announcements shown on the public news page ------
+
+type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  published: boolean;
+  published_at: string | null;
+  created_at: string;
+};
+
+function AnnouncementForm({
+  from,
+  item,
+}: {
+  from: From;
+  item?: Announcement;
+}) {
+  return (
+    <AccountForm
+      action="announcement"
+      label={item ? "Save announcement" : "Create announcement"}
+    >
+      <Hidden name="from" value={from} />
+      <Hidden name="scope" value="platform" />
+      <Hidden name="target" value="" />
+      {item && <Hidden name="id" value={item.id} />}
+      <Line name="title" label="Title" max={120} value={item?.title} />
+      <label>
+        Text
+        <textarea
+          name="body"
+          maxLength={4000}
+          required
+          defaultValue={item?.body ?? ""}
+        />
+      </label>
+      <div className="grid2">
+        <TrueFalse
+          name="published"
+          label="Visibility"
+          value={item?.published ?? false}
+          yes="Published on the news page"
+          no="Draft"
+        />
+        <TrueFalse
+          name="pinned"
+          label="Position"
+          value={item?.pinned ?? false}
+          yes="Pinned to the top"
+          no="Normal"
+        />
+      </div>
+    </AccountForm>
+  );
+}
+
+async function ContentModule({
+  client,
+  from,
+}: {
+  client: SupabaseClient;
+  from: From;
+}) {
+  const result = await client
+    .from("announcements")
+    .select("id,title,body,pinned,published,published_at,created_at")
+    .eq("scope", "platform")
+    .order("pinned", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(50)
+    .returns<Announcement[]>();
+  return (
+    <>
+      <h2>Website content</h2>
+      <details className="account-tile">
+        <summary>Write a news announcement</summary>
+        <p>
+          Published platform announcements appear on the public news page.
+          Drafts stay private to content staff.
+        </p>
+        <AnnouncementForm from={from} />
+      </details>
+      {result.error ? (
+        <DataError />
+      ) : !result.data.length ? (
+        <p>No platform announcements yet.</p>
+      ) : (
+        <div className="staff-list">
+          {result.data.map((a) => (
+            <article key={a.id} className="account-tile">
+              <h3>{a.title}</h3>
+              <p>
+                {a.published ? (
+                  <Badge>Published</Badge>
+                ) : (
+                  <Badge muted>Draft</Badge>
+                )}{" "}
+                {a.pinned && <Badge>Pinned</Badge>}
+                {a.published_at
+                  ? ` · First published ${pkt(a.published_at)}`
+                  : ` · Created ${pkt(a.created_at)}`}
+              </p>
+              <p>
+                {a.body.length > 180 ? a.body.slice(0, 180) + "…" : a.body}
+              </p>
+              <details>
+                <summary>Edit</summary>
+                <AnnouncementForm from={from} item={a} />
+              </details>
+              {!a.published_at && (
+                <div className="actions">
+                  <Button
+                    action="delete-announcement"
+                    label="Delete draft"
+                    from={from}
+                    fields={{ id: a.id }}
+                  />
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Support requests -----------------------------------------------------------
+
+type TicketMessage = {
+  id: string;
+  author_name: string;
+  staff: boolean;
+  body: string;
+  created_at: string;
+};
+type Ticket = {
+  id: string;
+  requester_name: string;
+  requester_email: string | null;
+  subject: string;
+  category: string;
+  status: string;
+  created_at: string;
+  support_messages: TicketMessage[] | null;
+};
+
+const ticketCategories: Record<string, string> = {
+  account: "Account",
+  tournament: "Tournament",
+  squad: "Squad",
+  report: "Report",
+  other: "Other",
+};
+const ticketStatusActions: [string, string][] = [
+  ["open", "Mark open"],
+  ["answered", "Mark answered"],
+  ["closed", "Close"],
+];
+
+function TicketList({
+  tickets,
+  from,
+  empty,
+}: {
+  tickets: Ticket[];
+  from: From;
+  empty: string;
+}) {
+  if (!tickets.length) return <p>{empty}</p>;
+  return (
+    <div className="roster">
+      {tickets.map((t) => (
+        <details key={t.id}>
+          <summary>
+            {t.subject} · {ticketCategories[t.category] ?? t.category} ·{" "}
+            {t.requester_name} · {pkt(t.created_at)}
+          </summary>
+          <p>
+            Requested by {t.requester_name}
+            {t.requester_email ? ` (${t.requester_email})` : ""} ·{" "}
+            {t.status === "closed" ? (
+              <Badge muted>Closed</Badge>
+            ) : (
+              <Badge>{t.status === "open" ? "Open" : "Answered"}</Badge>
+            )}
+          </p>
+          {(t.support_messages ?? []).length > 0 ? (
+            <ul className="audit-list">
+              {(t.support_messages ?? []).map((m) => (
+                <li key={m.id}>
+                  <strong>{m.author_name}</strong>{" "}
+                  {m.staff && <Badge>Support</Badge>} · {pkt(m.created_at)}
+                  <Paragraphs text={m.body} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No messages yet.</p>
+          )}
+          <AccountForm action="ticket-reply" label="Send reply">
+            <Hidden name="from" value={from} />
+            <Hidden name="ticket" value={t.id} />
+            <label>
+              Reply
+              <textarea name="body" maxLength={2000} required />
+            </label>
+          </AccountForm>
+          <div className="actions">
+            {ticketStatusActions
+              .filter(([status]) => status !== t.status)
+              .map(([status, label]) => (
+                <Button
+                  key={status}
+                  action="ticket-status"
+                  label={label}
+                  from={from}
+                  fields={{ ticket: t.id, status }}
+                />
+              ))}
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+async function SupportModule({
+  client,
+  from,
+}: {
+  client: SupabaseClient;
+  from: From;
+}) {
+  const query = (status: string, limit: number) =>
+    client
+      .from("support_tickets")
+      .select(
+        "id,requester_name,requester_email,subject,category,status,created_at,support_messages(id,author_name,staff,body,created_at)",
+      )
+      .eq("status", status)
+      .order("created_at", { ascending: false })
+      .order("created_at", {
+        referencedTable: "support_messages",
+        ascending: true,
+      })
+      .limit(limit)
+      .returns<Ticket[]>();
+  const [open, answered, closed] = await Promise.all([
+    query("open", 100),
+    query("answered", 100),
+    query("closed", 20),
+  ]);
+  if (open.error || answered.error || closed.error)
+    return (
+      <>
+        <h2>Support requests</h2>
+        <DataError />
+      </>
+    );
+  return (
+    <>
+      <h2>Support requests</h2>
+      <p>
+        A staff reply marks a request answered. A reply from the requester
+        opens it again.
+      </p>
+      <h3>Open ({open.data.length})</h3>
+      <TicketList tickets={open.data} from={from} empty="No open requests." />
+      <h3>Answered ({answered.data.length})</h3>
+      <TicketList
+        tickets={answered.data}
+        from={from}
+        empty="No answered requests waiting on the requester."
+      />
+      <h3>Recently closed</h3>
+      <TicketList
+        tickets={closed.data}
+        from={from}
+        empty="No closed requests yet."
+      />
+    </>
+  );
+}
+
+// Rankings -------------------------------------------------------------------
+
+type Season = {
+  id: string;
+  slug: string;
+  name: string;
+  starts_on: string;
+  ends_on: string | null;
+  points_win: number;
+  points_draw: number;
+  points_loss: number;
+  rules_version: number;
+  status: string;
+  published: boolean;
+  computed_at: string | null;
+};
+type SquadRef = { name: string; tag: string; slug: string } | null;
+type Entry = {
+  season_id: string;
+  squad_id: string;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  adjustment: number;
+  points: number;
+  rank: number;
+  squads: SquadRef;
+};
+type Adjustment = {
+  id: string;
+  season_id: string;
+  points: number;
+  reason: string;
+  created_at: string;
+  squads: SquadRef;
+};
+
+function PointsInput({
+  name,
+  label,
+  value,
+}: {
+  name: string;
+  label: string;
+  value: number;
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        name={name}
+        type="number"
+        min={0}
+        max={10}
+        step={1}
+        defaultValue={value}
+        required
+      />
+    </label>
+  );
+}
+
+function SeasonForm({ from, season }: { from: From; season?: Season }) {
+  return (
+    <AccountForm
+      action="ranking-season"
+      label={season ? "Save season" : "Create season"}
+    >
+      <Hidden name="from" value={from} />
+      {season && <Hidden name="id" value={season.id} />}
+      <div className="grid2">
+        <Line name="name" label="Season name" max={80} value={season?.name} />
+        <Line
+          name="slug"
+          label="URL handle"
+          pattern="[a-z0-9][a-z0-9\-]{2,49}"
+          max={50}
+          value={season?.slug}
+          placeholder="season-1"
+        />
+      </div>
+      <div className="grid2">
+        <Line
+          name="starts_on"
+          label="Starts on"
+          type="date"
+          value={season?.starts_on}
+        />
+        <Line
+          name="ends_on"
+          label="Ends on (optional)"
+          type="date"
+          required={false}
+          value={season?.ends_on ?? ""}
+        />
+      </div>
+      <div className="grid3">
+        <PointsInput
+          name="points_win"
+          label="Points for a win"
+          value={season?.points_win ?? 3}
+        />
+        <PointsInput
+          name="points_draw"
+          label="Points for a draw"
+          value={season?.points_draw ?? 1}
+        />
+        <PointsInput
+          name="points_loss"
+          label="Points for a loss"
+          value={season?.points_loss ?? 0}
+        />
+      </div>
+      <div className="grid2">
+        <label>
+          Status
+          <select name="status" defaultValue={season?.status ?? "draft"}>
+            <option value="draft">Draft</option>
+            <option value="active">Active (only one at a time)</option>
+            <option value="closed">Closed</option>
+          </select>
+        </label>
+        <TrueFalse
+          name="published"
+          label="Visibility"
+          value={season?.published ?? false}
+          yes="Published on the rankings page"
+          no="Private"
+        />
+      </div>
+    </AccountForm>
+  );
+}
+
+function EntriesTable({ entries }: { entries: Entry[] }) {
+  if (!entries.length)
+    return <p>No standings yet. Recompute the season to build them.</p>;
+  return (
+    <div className="table-wrap" role="region" aria-label="Season standings" tabIndex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Squad</th>
+            <th>P</th>
+            <th>W</th>
+            <th>D</th>
+            <th>L</th>
+            <th>Adj.</th>
+            <th>Pts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.map((e) => (
+            <tr key={e.squad_id}>
+              <td>{e.rank}</td>
+              <td>
+                {e.squads ? `${e.squads.name} (${e.squads.tag})` : "Squad"}
+              </td>
+              <td>{e.played}</td>
+              <td>{e.wins}</td>
+              <td>{e.draws}</td>
+              <td>{e.losses}</td>
+              <td>{e.adjustment}</td>
+              <td>{e.points}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+async function RankingsModule({
+  client,
+  from,
+}: {
+  client: SupabaseClient;
+  from: From;
+}) {
+  const [seasons, entries, adjustments, squads] = await Promise.all([
+    client
+      .from("ranking_seasons")
+      .select(
+        "id,slug,name,starts_on,ends_on,points_win,points_draw,points_loss,rules_version,status,published,computed_at",
+      )
+      .order("starts_on", { ascending: false })
+      .returns<Season[]>(),
+    client
+      .from("ranking_entries")
+      .select(
+        "season_id,squad_id,played,wins,draws,losses,adjustment,points,rank,squads(name,tag,slug)",
+      )
+      .order("rank")
+      .limit(2000)
+      .returns<Entry[]>(),
+    client
+      .from("ranking_adjustments")
+      .select("id,season_id,points,reason,created_at,squads(name,tag,slug)")
+      .order("created_at", { ascending: false })
+      .limit(200)
+      .returns<Adjustment[]>(),
+    client
+      .from("squads")
+      .select("id,name,tag")
+      .order("name")
+      .limit(500)
+      .returns<{ id: string; name: string; tag: string }[]>(),
+  ]);
+  if (seasons.error || entries.error || adjustments.error)
+    return (
+      <>
+        <h2>Rankings</h2>
+        <DataError />
+      </>
+    );
+  return (
+    <>
+      <h2>Rankings</h2>
+      <p>
+        No official ranking formula is approved yet, so each season sets its own
+        points, and only published results from published tournaments count.
+      </p>
+      <details className="account-tile">
+        <summary>Create a ranking season</summary>
+        <SeasonForm from={from} />
+      </details>
+      {!seasons.data.length ? (
+        <p>No ranking seasons yet.</p>
+      ) : (
+        seasons.data.map((s) => {
+          const rows = entries.data.filter((e) => e.season_id === s.id);
+          const history = adjustments.data.filter((a) => a.season_id === s.id);
+          const closed = s.status === "closed";
+          return (
+            <article key={s.id} className="account-tile">
+              <h3>{s.name}</h3>
+              <p>
+                <Badge muted={s.status !== "active"}>
+                  {s.status === "active"
+                    ? "Active"
+                    : closed
+                      ? "Closed"
+                      : "Draft"}
+                </Badge>{" "}
+                <Badge muted={!s.published}>
+                  {s.published ? "Published" : "Private"}
+                </Badge>
+                {` · ${day(s.starts_on)} to ${
+                  s.ends_on ? day(s.ends_on) : "open end"
+                } · Rules v${s.rules_version}: win ${s.points_win}, draw ${
+                  s.points_draw
+                }, loss ${s.points_loss} · ${
+                  s.computed_at
+                    ? "Computed " + pkt(s.computed_at)
+                    : "Not computed yet"
+                }`}
+              </p>
+              {!closed && (
+                <div className="actions">
+                  <Button
+                    action="ranking-recompute"
+                    label="Recompute standings"
+                    from={from}
+                    fields={{ season: s.id }}
+                  />
+                </div>
+              )}
+              <EntriesTable entries={rows} />
+              <details>
+                <summary>Edit season</summary>
+                {closed && (
+                  <p>
+                    This season is closed, so its dates and points are kept as
+                    they were.
+                  </p>
+                )}
+                <SeasonForm from={from} season={s} />
+              </details>
+              {!closed && (squads.data ?? []).length > 0 && (
+                <details>
+                  <summary>Adjust a squad&apos;s points</summary>
+                  <AccountForm action="ranking-adjust" label="Save adjustment">
+                    <Hidden name="from" value={from} />
+                    <Hidden name="season" value={s.id} />
+                    <div className="grid2">
+                      <label>
+                        Squad
+                        <select name="squad">
+                          {(squads.data ?? []).map((q) => (
+                            <option key={q.id} value={q.id}>
+                              {q.name} ({q.tag})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Points (-100 to 100, not 0)
+                        <input
+                          name="points"
+                          type="number"
+                          min={-100}
+                          max={100}
+                          step={1}
+                          required
+                        />
+                      </label>
+                    </div>
+                    <Line
+                      name="reason"
+                      label="Reason (shown to rankings staff only)"
+                      max={300}
+                    />
+                  </AccountForm>
+                </details>
+              )}
+              {history.length > 0 && (
+                <>
+                  <h4>Adjustments</h4>
+                  <ul className="audit-list">
+                    {history.map((a) => (
+                      <li key={a.id}>
+                        <strong>
+                          {a.points > 0 ? "+" : ""}
+                          {a.points}
+                        </strong>{" "}
+                        · {a.squads?.name ?? "Squad"} · {a.reason} ·{" "}
+                        {pkt(a.created_at)}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </article>
+          );
+        })
+      )}
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
   type DashboardKey,
   type SupabaseClient,
 } from "../../lib/access";
+import { mediaUrl } from "../../lib/media";
 import { supabase } from "../../lib/supabase";
 import { AccountForm } from "./form";
 import { OrgAdminWorkspace } from "./organization";
@@ -32,6 +33,7 @@ type Squad = {
   name: string;
   tag: string;
   bio: string;
+  logo_path?: string;
 };
 type Member = {
   role: string;
@@ -44,6 +46,16 @@ type Org = {
   slug: string;
   name: string;
   bio: string;
+  logo_path?: string;
+  banner_path?: string;
+};
+type PublicAnnouncement = {
+  id: string;
+  title: string;
+  body: string;
+  pinned: boolean;
+  published_at: string | null;
+  created_at: string;
 };
 
 type WorkspaceProps = {
@@ -380,6 +392,16 @@ export async function PublicDirectory({
                   ("handle" in item ? item.handle : item.slug)
                 }
               >
+                {"logo_path" in item && mediaUrl(item.logo_path) && (
+                  <img
+                    className="s"
+                    src={mediaUrl(item.logo_path) ?? undefined}
+                    alt={item.name + " logo"}
+                    width={125}
+                    height={125}
+                    loading="lazy"
+                  />
+                )}
                 <h3>
                   {"display_name" in item ? item.display_name : item.name}
                 </h3>
@@ -411,8 +433,11 @@ export async function PublicDirectory({
       </Panel>
     );
   if (!data) notFound();
-  return (
-    <Panel title={"display_name" in data ? data.display_name : data.name}>
+  const logo = "logo_path" in data ? mediaUrl(data.logo_path) : null;
+  const banner = "banner_path" in data ? mediaUrl(data.banner_path) : null;
+  const name = "display_name" in data ? data.display_name : data.name;
+  const summary = (
+    <>
       <p>
         {"ign" in data
           ? data.ign + " · " + data.role
@@ -421,9 +446,82 @@ export async function PublicDirectory({
             : "Official organizer"}
       </p>
       {data.bio && <p>{data.bio}</p>}
+    </>
+  );
+  return (
+    <Panel title={name}>
+      {banner && <img className="b" src={banner} alt={name + " banner"} />}
+      {logo ? (
+        <div className="profile">
+          <img
+            className="s"
+            src={logo}
+            alt={name + " logo"}
+            width={250}
+            height={250}
+          />
+          <div>{summary}</div>
+        </div>
+      ) : (
+        summary
+      )}
       {"tag" in data && <PublicRoster client={client} id={data.id} />}
       {"handle" in data && <CurrentSquad client={client} id={data.id} />}
+      {kind === "organizations" && (
+        <OrgAnnouncements client={client} id={data.id} />
+      )}
     </Panel>
+  );
+}
+
+function pkDate(iso: string) {
+  return (
+    new Date(iso).toLocaleString("en-GB", {
+      timeZone: "Asia/Karachi",
+      dateStyle: "medium",
+      timeStyle: "short",
+    }) + " PKT"
+  );
+}
+
+async function OrgAnnouncements({
+  client,
+  id,
+}: {
+  client: SupabaseClient;
+  id: string;
+}) {
+  const { data, error } = await client
+    .from("announcements")
+    .select("id,title,body,pinned,published_at,created_at")
+    .eq("scope", "organization")
+    .eq("organization_id", id)
+    .eq("published", true)
+    .order("pinned", { ascending: false })
+    .order("published_at", { ascending: false })
+    .limit(20)
+    .returns<PublicAnnouncement[]>();
+  if (error) return <DataError />;
+  if (!data.length) return null;
+  return (
+    <>
+      <h3>Announcements</h3>
+      {data.map((a) => (
+        <article key={a.id} className="account-tile">
+          <h3>{a.title}</h3>
+          <p>
+            {a.pinned && <span className="role-badge">Pinned</span>}{" "}
+            {pkDate(a.published_at ?? a.created_at)}
+          </p>
+          {a.body
+            .split("\n")
+            .filter((line) => line.trim())
+            .map((line, i) => (
+              <p key={i}>{line}</p>
+            ))}
+        </article>
+      ))}
+    </>
   );
 }
 
