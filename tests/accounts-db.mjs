@@ -594,6 +594,42 @@ try {
   console.log(
     "Competition tools: groups, brackets with byes and advancement, announcements, uploads, analytics, support requests and rankings checks passed.",
   );
+
+  // =================== A brand-new, empty project ===================
+  const fresh = new PGlite();
+  try {
+    await fresh.exec(`
+      create role anon;
+      create role authenticated;
+      create role auth_service;
+      create schema auth;
+      create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}');
+      create function auth.uid() returns uuid language sql stable as
+        $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      grant usage on schema auth to anon, authenticated, auth_service;
+      grant insert on auth.users to auth_service;
+      create schema storage;
+      create table storage.buckets (id text primary key, name text not null, public boolean default false,
+        file_size_limit bigint, allowed_mime_types text[]);
+      create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id),
+        name text not null, owner uuid default auth.uid(), unique (bucket_id, name));
+      alter table storage.objects enable row level security;
+    `);
+    for (const name of ["202612190001_accounts", "202612270001_scoped_roles", "202612280001_competition_tools"])
+      await fresh.exec(await migration(name));
+    await fresh.exec("set role auth_service");
+    await fresh.query("insert into auth.users(id,email,raw_user_meta_data) values ($1,'first@legacy.test',$2)", [
+      people.founder,
+      JSON.stringify({ display_name: "First Player", role: "super_admin" }),
+    ]);
+    await fresh.exec("reset role");
+    assert.deepEqual((await fresh.query("select display_name from public.accounts")).rows, [{ display_name: "First Player" }]);
+    assert.equal((await fresh.query("select count(*)::int as n from public.platform_roles")).rows[0].n, 0);
+    assert.equal((await fresh.query("select count(*)::int as n from storage.buckets")).rows[0].n, 2);
+  } finally {
+    await fresh.close();
+  }
+  console.log("Fresh project: all migrations apply in order to an empty database, and the first sign-up is a Player.");
 } finally {
   await db.close();
 }
