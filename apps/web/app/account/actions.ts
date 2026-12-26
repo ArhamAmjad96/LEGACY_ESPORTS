@@ -3,69 +3,443 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
-  canAccess,
-  currentStaff,
-  homeForRole,
-  parsePortal,
-  roleLabel,
-} from "../../lib/staff";
+  currentAccess,
+  dashboardPaths,
+  primaryDashboard,
+  staffPermissionKeys,
+} from "../../lib/access";
 import { supabase } from "../../lib/supabase";
 
-const email = z.email();
+// Every form posts here. Inputs are validated, then passed to a database
+// function that checks the caller's role and scope again. Roles are never
+// read from the form: the database derives them from the signed-in account.
+
+const email = z.string().trim().toLowerCase().pipe(z.email());
 const password = z.string().min(8).max(72);
 const handle = z.string().regex(/^[a-z0-9][a-z0-9-]{2,29}$/);
 const tournamentSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{2,49}$/);
 const uuid = z.uuid();
+const maybeUuid = z
+  .union([z.literal(""), z.uuid()])
+  .default("")
+  .transform((v) => v || null);
 const name = z.string().trim().min(2).max(50);
-const bio = z.string().trim().max(500);
+const bio = z.string().trim().max(500).default("");
 const tag = z.string().regex(/^[A-Z0-9]{2,6}$/);
+const from = z.enum(dashboardPaths);
+const evidence = z
+  .string()
+  .trim()
+  .max(300)
+  .regex(/^(https:\/\/.+)?$/)
+  .default("");
+const score = z.union([z.literal(""), z.coerce.number().int().min(0).max(99)]);
+
+type Prepared =
+  | { error: string }
+  | { rpc: string; args: Record<string, unknown>; back: string };
+
+function form<S extends z.ZodType>(
+  schema: S,
+  error: string,
+  run: (f: z.output<S>) => [string, Record<string, unknown>],
+) {
+  return (values: Record<string, unknown>): Prepared => {
+    const parsed = schema.safeParse(values);
+    if (!parsed.success) return { error };
+    const [rpc, args] = run(parsed.data);
+    const back = from.safeParse(values.from);
+    return { rpc, args, back: back.success ? back.data : "/dashboard" };
+  };
+}
+
+const tournamentFields = z.object({
+  id: maybeUuid,
+  slug: tournamentSlug,
+  name: z.string().trim().min(2).max(80),
+  org: maybeUuid,
+  game: z.string().trim().min(2).max(60),
+  status: z.enum(["Registration Open", "Upcoming", "Ongoing", "Completed"]),
+  prize: z.string().trim().max(40).default(""),
+  max_squads: z.coerce.number().int().min(2).max(128).default(16),
+  starts_on: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}-\d{2}-\d{2})?$/)
+    .default(""),
+  description: z.string().trim().max(1000).default(""),
+  published: z.enum(["true", "false"]).default("false"),
+});
+
+const profileFields = z.object({
+  handle,
+  name,
+  ign: z.string().trim().min(2).max(40),
+  role: z.string().trim().min(2).max(40),
+  bio,
+  game_id: z.string().trim().min(2).max(40),
+  server_id: z.string().trim().max(20).default(""),
+  contact: z.string().trim().max(120).default(""),
+});
+const profileArgs = (f: z.output<typeof profileFields>) => ({
+  p_handle: f.handle,
+  p_name: f.name,
+  p_ign: f.ign,
+  p_role: f.role,
+  p_bio: f.bio,
+  p_game_id: f.game_id,
+  p_server_id: f.server_id,
+  p_contact: f.contact,
+});
+
+const forms: Record<string, (values: Record<string, unknown>) => Prepared> = {
+  // Platform
+  "platform-staff": form(
+    z.object({
+      email,
+      operation: z.enum(["grant", "revoke"]),
+      permissions: z.array(z.enum(staffPermissionKeys)).default([]),
+    }),
+    "Enter the account email and pick at least one module.",
+    (f) => [
+      "set_platform_staff",
+      { p_email: f.email, p_permissions: f.permissions, p_action: f.operation },
+    ],
+  ),
+  suspension: form(
+    z.object({ email, suspend: z.enum(["true", "false"]) }),
+    "Enter a valid account email.",
+    (f) => [
+      "set_account_suspension",
+      { p_email: f.email, p_suspend: f.suspend === "true" },
+    ],
+  ),
+  "review-hosting": form(
+    z.object({ request: uuid, decision: z.enum(["approve", "reject"]) }),
+    "Hosting request not found.",
+    (f) => ["review_hosting", { p_request: f.request, p_decision: f.decision }],
+  ),
+  "unlimited-hosting": form(
+    z.object({ org: uuid, enabled: z.enum(["true", "false"]) }),
+    "Organization not found.",
+    (f) => [
+      "set_unlimited_hosting",
+      { p_org: f.org, p_enabled: f.enabled === "true" },
+    ],
+  ),
+  "save-player": form(
+    profileFields,
+    "Check the player handle, names, role, and private game ID.",
+    (f) => ["save_player", profileArgs(f)],
+  ),
+
+  // Organizations
+  "create-organization": form(
+    z.object({ slug: handle, name, bio }),
+    "Check the organization name and URL handle.",
+    (f) => [
+      "create_organization",
+      { p_slug: f.slug, p_name: f.name, p_bio: f.bio },
+    ],
+  ),
+  "update-organization": form(
+    z.object({ org: uuid, name, bio }),
+    "Check the organization fields.",
+    (f) => [
+      "update_organization",
+      { p_org: f.org, p_name: f.name, p_bio: f.bio },
+    ],
+  ),
+  "org-admin": form(
+    z.object({ org: uuid, email, operation: z.enum(["add", "remove"]) }),
+    "Pick an organization and enter a valid account email.",
+    (f) => [
+      "manage_org_admin",
+      { p_org: f.org, p_email: f.email, p_action: f.operation },
+    ],
+  ),
+  "request-hosting": form(
+    z.object({
+      org: uuid,
+      event: z.string().trim().min(2).max(80),
+      note: z.string().trim().max(500).default(""),
+    }),
+    "Enter the event name.",
+    (f) => [
+      "request_hosting",
+      { p_org: f.org, p_event: f.event, p_note: f.note },
+    ],
+  ),
+
+  // Tournaments
+  "save-tournament": form(
+    tournamentFields,
+    "Check the tournament fields.",
+    (f) => [
+      "save_tournament",
+      {
+        p_id: f.id,
+        p_slug: f.slug,
+        p_name: f.name,
+        p_org: f.org,
+        p_game: f.game,
+        p_status: f.status,
+        p_prize: f.prize,
+        p_max: f.max_squads,
+        p_starts: f.starts_on || null,
+        p_desc: f.description,
+        p_published: f.published === "true",
+      },
+    ],
+  ),
+  "tournament-staff": form(
+    z.object({
+      tournament: uuid,
+      email,
+      role: z.enum(["tournament_admin", "referee"]),
+      operation: z.enum(["add", "remove"]),
+      match: maybeUuid,
+    }),
+    "Pick a tournament and enter a valid account email.",
+    (f) => [
+      "assign_tournament_staff",
+      {
+        p_tournament: f.tournament,
+        p_email: f.email,
+        p_role: f.role,
+        p_action: f.operation,
+        p_match: f.match,
+      },
+    ],
+  ),
+  "review-registration": form(
+    z.object({ registration: uuid, decision: z.enum(["approve", "reject"]) }),
+    "Registration not found.",
+    (f) => [
+      "review_registration",
+      { p_registration: f.registration, p_decision: f.decision },
+    ],
+  ),
+  "save-match": form(
+    z.object({
+      tournament: uuid,
+      match: maybeUuid,
+      round: z.string().trim().min(1).max(40),
+      squad_a: uuid,
+      squad_b: uuid,
+      scheduled_at: z
+        .string()
+        .trim()
+        .regex(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})?$/)
+        .default(""),
+    }),
+    "Pick two squads and a round name.",
+    (f) => [
+      "save_match",
+      {
+        p_tournament: f.tournament,
+        p_match: f.match,
+        p_round: f.round,
+        p_squad_a: f.squad_a,
+        p_squad_b: f.squad_b,
+        p_scheduled: f.scheduled_at
+          ? new Date(f.scheduled_at + "+05:00").toISOString()
+          : null,
+      },
+    ],
+  ),
+  "review-result": form(
+    z.object({
+      match: uuid,
+      decision: z.enum(["verify", "publish", "reject"]),
+    }),
+    "Match not found.",
+    (f) => ["review_match_result", { p_match: f.match, p_decision: f.decision }],
+  ),
+  referee: form(
+    z.object({
+      match: uuid,
+      operation: z.enum([
+        "checkin_a",
+        "checkin_b",
+        "submit",
+        "dispute",
+        "incident",
+      ]),
+      score_a: score.default(""),
+      score_b: score.default(""),
+      evidence,
+      details: z.string().trim().max(1000).default(""),
+    }),
+    "Check the scores, the evidence link (https only) and the details.",
+    (f) => [
+      "referee_action",
+      {
+        p_match: f.match,
+        p_action: f.operation,
+        p_score_a: f.score_a === "" ? null : f.score_a,
+        p_score_b: f.score_b === "" ? null : f.score_b,
+        p_evidence: f.evidence,
+        p_details: f.details,
+      },
+    ],
+  ),
+
+  // Squads
+  "create-squad": form(
+    z.object({ slug: handle, name, tag, bio }),
+    "Check the squad name, URL handle, and tag.",
+    (f) => [
+      "create_squad",
+      { p_slug: f.slug, p_name: f.name, p_tag: f.tag, p_bio: f.bio },
+    ],
+  ),
+  "update-squad": form(
+    z.object({ squad: uuid, name, tag, bio }),
+    "Check the squad name and tag.",
+    (f) => [
+      "update_squad",
+      { p_squad: f.squad, p_name: f.name, p_tag: f.tag, p_bio: f.bio },
+    ],
+  ),
+  roster: form(
+    z.object({
+      squad: uuid,
+      operation: z.enum(["add", "role", "slot", "remove"]),
+      handle,
+      value: z.string().trim().max(20).default(""),
+      slot: z.enum(["starter", "substitute"]).default("starter"),
+    }),
+    "Check the roster fields.",
+    (f) => [
+      "manage_roster",
+      {
+        p_squad: f.squad,
+        p_action: f.operation,
+        p_handle: f.handle,
+        p_value: f.value,
+        p_slot: f.slot,
+      },
+    ],
+  ),
+  invite: form(
+    z.object({
+      squad: uuid,
+      handle,
+      slot: z.enum(["starter", "substitute"]).default("starter"),
+    }),
+    "Enter the player's URL handle.",
+    (f) => [
+      "invite_player",
+      { p_squad: f.squad, p_handle: f.handle, p_slot: f.slot },
+    ],
+  ),
+  "cancel-invite": form(z.object({ invite: uuid }), "Invite not found.", (f) => [
+    "cancel_invite",
+    { p_invite: f.invite },
+  ]),
+  "squad-leader": form(
+    z.object({
+      squad: uuid,
+      email,
+      operation: z.enum(["add", "remove", "transfer"]),
+    }),
+    "Enter a valid account email.",
+    (f) => [
+      "manage_squad_leader",
+      { p_squad: f.squad, p_email: f.email, p_action: f.operation },
+    ],
+  ),
+  register: form(
+    z.object({ tournament: uuid, squad: uuid }),
+    "Pick a tournament.",
+    (f) => ["register_squad", { p_tournament: f.tournament, p_squad: f.squad }],
+  ),
+  withdraw: form(
+    z.object({ registration: uuid }),
+    "Registration not found.",
+    (f) => ["withdraw_registration", { p_registration: f.registration }],
+  ),
+
+  // Players
+  "save-profile": form(
+    profileFields,
+    "Check your handle, names, position, and game ID.",
+    (f) => ["save_my_profile", profileArgs(f)],
+  ),
+  "respond-invite": form(
+    z.object({ invite: uuid, accept: z.enum(["true", "false"]) }),
+    "Invite not found.",
+    (f) => [
+      "respond_invite",
+      { p_invite: f.invite, p_accept: f.accept === "true" },
+    ],
+  ),
+  "leave-squad": form(z.object({}), "Could not leave the squad.", () => [
+    "leave_squad",
+    {},
+  ]),
+};
 
 export async function accountAction(
   _: string,
-  form: FormData,
+  data: FormData,
 ): Promise<string> {
   const client = await supabase();
   if (!client)
-    return "Connect Supabase in apps/web/.env.local to activate staff sign-in and dashboards.";
-  const action = form.get("action");
-  const address = email.safeParse(form.get("email"));
-  const secret = password.safeParse(form.get("password"));
+    return "Connect Supabase in apps/web/.env.local to activate accounts and dashboards.";
+  const action = data.get("action");
+  const address = email.safeParse(data.get("email"));
+  const secret = password.safeParse(data.get("password"));
   const site = process.env.LEGACY_SITE_URL || "http://127.0.0.1:3100";
 
-  if (action === "login" || action === "recovery") {
-    if (!address.success || (action === "login" && !secret.success))
+  if (action === "login") {
+    if (!address.success || !secret.success)
       return "Enter a valid email and password.";
-    if (action === "login" && secret.success) {
-      const portal = parsePortal(
-        typeof form.get("portal") === "string"
-          ? String(form.get("portal"))
-          : undefined,
-      );
-      const { error } = await client.auth.signInWithPassword({
-        email: address.data,
-        password: secret.data,
-      });
-      if (error) return "Sign-in failed. Check your email and password.";
-      const { staff } = await currentStaff(client);
-      if (!staff) {
-        await client.auth.signOut({ scope: "local" });
-        return "Access denied. Only active Super Admin, Admin, or Organizer accounts can sign in.";
-      }
-      if (staff.role !== portal) {
-        await client.auth.signOut({ scope: "local" });
-        return `This account is a ${roleLabel(staff.role)}, not ${roleLabel(portal)}. Select the ${roleLabel(staff.role)} tab to sign in.`;
-      }
-      redirect(homeForRole(staff.role));
+    const { error } = await client.auth.signInWithPassword({
+      email: address.data,
+      password: secret.data,
+    });
+    if (error) return "Sign-in failed. Check your email and password.";
+    const { access } = await currentAccess(client);
+    if (!access) {
+      await client.auth.signOut({ scope: "local" });
+      return "This account is suspended or not set up. Contact Legacy Esports support.";
     }
+    redirect("/" + primaryDashboard(access));
+  }
+
+  if (action === "sign-up") {
+    const displayName = name.safeParse(data.get("name"));
+    if (!address.success || !secret.success || !displayName.success)
+      return "Enter your name, a valid email and a password of 8 to 72 characters.";
+    // Only a display name goes with the sign-up. Every new account starts as
+    // a Player; platform roles can never be chosen here.
+    const { data: created, error } = await client.auth.signUp({
+      email: address.data,
+      password: secret.data,
+      options: {
+        data: { display_name: displayName.data },
+        emailRedirectTo: site + "/auth/confirm",
+      },
+    });
+    if (error)
+      return "Could not create the account. Try another email or try again shortly.";
+    if (created.session) redirect("/player");
+    return "Check your email for a confirmation link, then sign in.";
+  }
+
+  if (action === "recovery") {
+    if (!address.success) return "Enter a valid email.";
     const { error } = await client.auth.resetPasswordForEmail(address.data, {
       redirectTo: site + "/auth/confirm?type=recovery",
     });
     if (error) return "Could not send a recovery link. Try again shortly.";
-    return "If this staff email has an account, a recovery link has been sent.";
+    return "If this email has an account, a recovery link has been sent.";
   }
 
-  const { user, staff } = await currentStaff(client);
-  if (!user || !staff) {
+  const { user, access } = await currentAccess(client);
+  if (!user || !access) {
     if (user) await client.auth.signOut({ scope: "local" });
     redirect("/login?message=denied");
   }
@@ -79,195 +453,29 @@ export async function accountAction(
     const { error } = await client.auth.updateUser({ password: secret.data });
     if (error)
       return "Could not change the password. Request a new recovery link.";
-    redirect(homeForRole(staff.role));
+    redirect("/" + primaryDashboard(access));
   }
 
-  const values = Object.fromEntries(form);
-  let result;
-  let destination = homeForRole(staff.role);
+  const handler = typeof action === "string" ? forms[action] : undefined;
+  if (!handler) return "Action unavailable.";
+  const values: Record<string, unknown> = Object.fromEntries(data);
+  values.permissions = data.getAll("permissions").map(String);
+  const prepared = handler(values);
+  if ("error" in prepared) return prepared.error;
 
-  switch (action) {
-    case "manage-staff": {
-      if (!canAccess(staff.role, "admin"))
-        return "Admin or Super Admin access required.";
-      const fields = z
-        .object({
-          operation: z.enum(["assign", "suspend", "unsuspend", "revoke"]),
-          user_id: uuid,
-          email: z.string().trim().max(120).default(""),
-          name: z.string().trim().max(50).default(""),
-          role: z.enum(["", "admin", "organizer"]).default(""),
-          from: z.enum(["/super-admin", "/admin"]).default("/admin"),
-        })
-        .safeParse(values);
-      if (!fields.success) return "Check the staff account UUID and details.";
-      const f = fields.data;
-      if (f.operation === "assign") {
-        if (!email.safeParse(f.email).success || !name.safeParse(f.name).success)
-          return "Enter a valid staff email and display name.";
-        if (f.role !== "admin" && f.role !== "organizer")
-          return "Choose Admin or Organizer.";
-        if (f.role === "admin" && !canAccess(staff.role, "super_admin"))
-          return "Only the Super Admin can assign Admin accounts.";
-      }
-      result = await client.rpc("manage_staff", {
-        p_action: f.operation,
-        p_user_id: f.user_id,
-        p_email: f.email,
-        p_name: f.name,
-        p_role: f.role,
-      });
-      destination = `${f.from}?saved=1`;
-      break;
-    }
-    case "save-player": {
-      const fields = z
-        .object({
-          handle,
-          name,
-          ign: z.string().trim().min(2).max(40),
-          role: z.string().trim().min(2).max(40),
-          bio: bio.default(""),
-          game_id: z.string().trim().min(2).max(40),
-          server_id: z.string().trim().max(20).default(""),
-          contact: z.string().trim().max(120).default(""),
-        })
-        .safeParse(values);
-      if (!fields.success)
-        return "Check the player handle, names, role, and private game ID.";
-      const f = fields.data;
-      result = await client.rpc("save_player", {
-        p_handle: f.handle,
-        p_name: f.name,
-        p_ign: f.ign,
-        p_role: f.role,
-        p_bio: f.bio,
-        p_game_id: f.game_id,
-        p_server_id: f.server_id,
-        p_contact: f.contact,
-      });
-      destination = "/organizer/players?saved=1";
-      break;
-    }
-    case "create-squad": {
-      const fields = z
-        .object({ slug: handle, name, tag, bio: bio.default("") })
-        .safeParse(values);
-      if (!fields.success) return "Check the squad name, URL handle, and tag.";
-      const f = fields.data;
-      result = await client.rpc("create_squad", {
-        p_slug: f.slug,
-        p_name: f.name,
-        p_tag: f.tag,
-        p_bio: f.bio,
-      });
-      destination = "/organizer/squads?saved=1";
-      break;
-    }
-    case "manage-squad": {
-      const fields = z
-        .object({
-          squad: uuid,
-          operation: z.enum(["edit", "add", "role", "slot", "remove"]),
-          target: z.string().trim().min(2).max(50),
-          value: z.string().trim().max(20).default(""),
-          extra: z.string().trim().max(500).default(""),
-        })
-        .safeParse(values);
-      if (!fields.success) return "Check the squad roster fields.";
-      const f = fields.data;
-      result = await client.rpc("manage_squad", {
-        p_squad: f.squad,
-        p_action: f.operation,
-        p_target: f.target,
-        p_value: f.value,
-        p_extra: f.extra,
-      });
-      destination = "/organizer/squads?saved=1";
-      break;
-    }
-    case "create-organization": {
-      const fields = z
-        .object({ slug: handle, name, bio: bio.default("") })
-        .safeParse(values);
-      if (!fields.success)
-        return "Check the organization name and URL handle.";
-      const f = fields.data;
-      result = await client.rpc("create_organization", {
-        p_slug: f.slug,
-        p_name: f.name,
-        p_bio: f.bio,
-      });
-      destination = "/organizer?saved=1";
-      break;
-    }
-    case "manage-organization": {
-      const fields = z
-        .object({ org: uuid, name, bio: bio.default("") })
-        .safeParse(values);
-      if (!fields.success) return "Check the organization fields.";
-      const f = fields.data;
-      result = await client.rpc("manage_organization", {
-        p_org: f.org,
-        p_name: f.name,
-        p_bio: f.bio,
-      });
-      destination = "/organizer?saved=1";
-      break;
-    }
-    case "save-tournament": {
-      const fields = z
-        .object({
-          slug: tournamentSlug,
-          name: z.string().trim().min(2).max(80),
-          org: z.string().trim().default(""),
-          game: z.string().trim().min(2).max(60),
-          status: z.enum([
-            "Registration Open",
-            "Upcoming",
-            "Ongoing",
-            "Completed",
-          ]),
-          prize: z.string().trim().max(40).default(""),
-          max_squads: z.coerce.number().int().min(2).max(128).default(16),
-          starts_on: z.string().trim().default(""),
-          description: z.string().trim().max(1000).default(""),
-          published: z.enum(["true", "false"]).default("false"),
-        })
-        .safeParse(values);
-      if (!fields.success) return "Check the tournament fields.";
-      const f = fields.data;
-      const orgId = f.org ? uuid.safeParse(f.org) : null;
-      if (orgId && !orgId.success) return "Select a valid organization.";
-      const startsOn =
-        f.starts_on && /^\d{4}-\d{2}-\d{2}$/.test(f.starts_on)
-          ? f.starts_on
-          : null;
-      result = await client.rpc("save_tournament", {
-        p_slug: f.slug,
-        p_name: f.name,
-        p_org: orgId?.success ? orgId.data : null,
-        p_game: f.game,
-        p_status: f.status,
-        p_prize: f.prize,
-        p_max: f.max_squads,
-        p_starts: startsOn,
-        p_desc: f.description,
-        p_published: f.published === "true",
-      });
-      destination = "/organizer/tournaments?saved=1";
-      break;
-    }
-    default:
-      return "Action unavailable.";
-  }
-
+  const result = await client.rpc(prepared.rpc, prepared.args);
   if (result.error) {
     if (result.error.code === "23505")
-      return "That URL handle, tag, email, game ID, or active squad spot is already in use.";
+      return "That URL handle, tag, email, game ID or squad spot is already in use.";
     if (result.error.code === "23503")
-      return "Referenced user or organization was not found in the database.";
-    return result.error.message || "Could not save. Check your permissions and fields.";
+      return "Something this refers to no longer exists. Refresh and try again.";
+    if (result.error.code === "23514") return "Check the fields and try again.";
+    return result.error.message || "Could not save. Check your access and fields.";
   }
-  redirect(destination);
+  const back =
+    prepared.back === "/dashboard"
+      ? "/" + primaryDashboard(access)
+      : prepared.back;
+  const selected = uuid.safeParse(values.t);
+  redirect(back + "?saved=1" + (selected.success ? "&t=" + selected.data : ""));
 }

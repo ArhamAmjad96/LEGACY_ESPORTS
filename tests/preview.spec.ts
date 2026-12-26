@@ -49,6 +49,7 @@ test("MLBB preview", async ({ page }) => {
     "merchandise",
     "contact",
     "login",
+    "register",
     "host",
     "organizations",
     "games",
@@ -114,37 +115,45 @@ test("Header search", async ({ page }) => {
   await page.locator(".search-row").first().click();
   await expect(page).toHaveURL(/\/players\/zain$/);
 });
-test("Private 3-role staff login portal", async ({ page }) => {
+test("Single sign-in, Player sign-up and protected dashboards", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
   await expect(
-    page.getByRole("tab", { name: "Super Admin", exact: true }),
+    page.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
+  await page.getByRole("link", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/register$/);
   await expect(
-    page.getByRole("tab", { name: "Admin", exact: true }),
+    page.getByRole("heading", { name: "Create your player account" }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("tab", { name: "Organizer", exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Create account" })).toHaveCount(
-    0,
-  );
-  await page.getByRole("tab", { name: "Super Admin", exact: true }).click();
-  await expect(page).toHaveURL(/\/login\?role=super_admin$/);
-  await expect(
-    page.getByRole("button", { name: "Super Admin sign in", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("tab", { name: "Admin", exact: true }).click();
-  await expect(page).toHaveURL(/\/login\?role=admin$/);
-  await expect(
-    page.getByRole("button", { name: "Admin sign in", exact: true }),
-  ).toBeVisible();
-  await page.goto("/super-admin");
-  await expect(
-    page.getByRole("heading", { name: "Private workspace" }),
-  ).toBeVisible();
-  await page.goto("/register");
-  await expect(
-    page.getByRole("heading", { name: "Page unavailable" }),
-  ).toBeVisible();
+  await expect(page.getByLabel("Display name")).toBeVisible();
+  await expect(page.locator("form select")).toHaveCount(0);
+  await expect(page.locator("input[name=role]")).toHaveCount(0);
+  for (const route of [
+    "/dashboard",
+    "/super-admin",
+    "/admin",
+    "/org-admin",
+    "/tournament-admin",
+    "/referee",
+    "/squad",
+    "/player",
+  ]) {
+    await page.goto(route);
+    await expect(
+      page.getByRole("heading", { name: "Private workspace" }),
+      route,
+    ).toBeVisible();
+  }
+  for (const route of ["/organizer", "/owner", "/org-owner"]) {
+    await page.goto(route);
+    await expect(
+      page.getByRole("heading", { name: "Page unavailable" }),
+      route,
+    ).toBeVisible();
+  }
 });

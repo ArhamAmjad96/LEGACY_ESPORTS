@@ -35,7 +35,7 @@ import {
 } from "./demo";
 import { Hero } from "./hero";
 import { SiteSearch } from "./search";
-import { homeForRole, roleLabel, type StaffRole } from "../lib/roles";
+import type { AccountLink } from "../lib/roles";
 const Today = createContext("");
 function Brand({ full = false }: { full?: boolean }) {
   if (full)
@@ -64,7 +64,7 @@ function Brand({ full = false }: { full?: boolean }) {
     </Link>
   );
 }
-function Nav({ staffRole }: { staffRole: StaffRole | null }) {
+function Nav({ account }: { account: AccountLink | null }) {
   const path = usePathname();
   const [menu, set] = useState("");
   const drawer = !!menu && menu !== "search";
@@ -180,9 +180,9 @@ function Nav({ staffRole }: { staffRole: StaffRole | null }) {
         <Link className="btn host" href="/host">
           Host Tournament <ArrowUpRight size={17} />
         </Link>
-        {staffRole && (
-          <Link className="sign" href={homeForRole(staffRole)}>
-            {roleLabel(staffRole)}
+        {account && (
+          <Link className="sign" href={account.href}>
+            {account.label}
           </Link>
         )}
       </nav>
@@ -977,12 +977,12 @@ function Content({
 }
 export default function Site({
   today,
-  staffRole = null,
+  account = null,
   demo = true,
   children,
 }: {
   today: string;
-  staffRole?: StaffRole | null;
+  account?: AccountLink | null;
   demo?: boolean;
   children?: React.ReactNode;
 }) {
@@ -1015,7 +1015,7 @@ export default function Site({
   const title = lists[kind]?.find((s) => slug(s) === id) || titles[kind];
   return (
     <Today.Provider value={today}>
-      <Nav staffRole={staffRole} />
+      <Nav account={account} />
       <main>
         {children ??
           (!kind ? (
@@ -1051,7 +1051,9 @@ export default function Site({
             {titles[k]}
           </Link>
         ))}
-        <Link href="/login">Staff Login</Link>
+        <Link href={account ? account.href : "/login"}>
+          {account ? account.label : "Sign in"}
+        </Link>
         <small>© Legacy Esports</small>
       </footer>
       {demo && !children && <span className="demo">Demo</span>}

@@ -22,4 +22,14 @@ Use the semantic tokens in apps/web/app/style.css, such as --card and --primary,
 
 ## Performance
 
-- Keep every page and dashboard transition fast. Avoid sequential Supabase round-trips: use React `cache()` and `getRequestStaff()` (`getClaims()` via local JWKS) on page renders, reserve `getUser()` for write actions, skip Supabase when no `sb-` session cookie is present, run independent queries in parallel, stream heavy dashboard data inside `<Suspense>`, and keep Vercel Functions co-located with the Supabase region (`bom1` in `apps/web/vercel.json` matching `ap-south-1`).
+- Keep every page and dashboard transition fast. Avoid sequential Supabase round-trips: use React `cache()` and `getRequestAccess()` (`getClaims()` via local JWKS, then one `my_access` call) on page renders, reserve `getUser()` for write actions, skip Supabase when no `sb-` session cookie is present, run independent queries in parallel, stream heavy dashboard data inside `<Suspense>`, and keep Vercel Functions co-located with the Supabase region (`bom1` in `apps/web/vercel.json` matching `ap-south-1`).
+
+## Roles and permissions
+
+- Eight role categories: Super Admin (exactly one), Platform Staff (only the modules the Super Admin grants), Organization Admin, Tournament Admin, Referee, Squad Leader / Manager, Player (every account) and Visitor (no login, read-only, not a database role). See docs/USER_ROLES.md and docs/PERMISSIONS_MATRIX.md.
+- One account can hold several roles at once, each scoped to the platform, an organization, a tournament or match, a squad, or its own player profile. Dashboards switch between the roles an account holds.
+- Organization Owner was removed and merged into Organization Admin. Never reintroduce an owner role, owner column or owner dashboard. `organizations.created_by` is history only and never grants access.
+- Enforce roles in the database: security definer functions check the caller's scope on every write, and row level security guards every read. The UI only hides controls; it is never the only check.
+- Never let sign-up, a form field, metadata or any other client input choose a role. New accounts start as Player; platform roles are granted only by the Super Admin.
+- Keep the last active Organization Admin of an organization and the last Squad Leader of a squad protected, require independent result verification, and write every role change to `audit_logs`.
+- Add a new migration for role changes (never edit an applied one, never reset the database) and extend `tests/accounts-db.mjs` to cover every new rule.

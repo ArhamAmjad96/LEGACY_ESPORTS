@@ -1,19 +1,10 @@
 import Site from "../site";
-import { AccountView, PublicDirectory } from "../account/views";
-import { getRequestStaff } from "../../lib/staff";
+import { AccountView, PublicDirectory, accountSections } from "../account/views";
+import { dashboardLink, getRequestAccess } from "../../lib/access";
 import { supabaseConfig } from "../../lib/supabase-config";
 
 export const dynamic = "force-dynamic";
 
-const accountRoutes = new Set([
-  "login",
-  "recovery",
-  "reset-password",
-  "dashboard",
-  "super-admin",
-  "admin",
-  "organizer",
-]);
 const directories = new Set(["players", "squads", "organizations"]);
 export default async function Page({
   params,
@@ -29,13 +20,13 @@ export default async function Page({
   const demo =
     process.env.LEGACY_DEMO === "1" ||
     (!configured && process.env.LEGACY_DEMO !== "0");
-  const { staff } = await getRequestStaff();
-  const account = accountRoutes.has(kind);
+  const { access } = await getRequestAccess();
+  const account = accountSections.has(kind);
   const realDirectory = directories.has(kind) && (configured || !demo);
   return (
     <Site
       today={new Date().toISOString()}
-      staffRole={staff?.role ?? null}
+      account={access ? dashboardLink(access) : null}
       demo={demo}
     >
       {account ? (
@@ -45,7 +36,7 @@ export default async function Page({
             typeof query.message === "string" ? query.message : undefined
           }
           saved={query.saved === "1"}
-          portalParam={typeof query.role === "string" ? query.role : undefined}
+          selected={typeof query.t === "string" ? query.t : undefined}
         />
       ) : realDirectory ? (
         <PublicDirectory

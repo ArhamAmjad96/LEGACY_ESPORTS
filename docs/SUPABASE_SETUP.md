@@ -1,40 +1,45 @@
-# Connect a Supabase project (3-role private staff auth)
+# Connect a Supabase project (scoped roles)
 
-Legacy Esports has **no public player or squad self-registration**. Only three staff roles can sign in via `/login`: **Super Admin** (1 active account), **Admin**, and **Organizer**.
+Anyone can create a **Player** account at `/register`. Every other role is scoped and granted inside the site: creating a squad or an organization makes you its Squad Leader or Organization Admin, Organization Admins assign Tournament Admins and Referees, and only the **Super Admin** grants Platform Staff. No role can be picked at sign-up. See [User roles](USER_ROLES.md).
 
 ## 1. Create and configure the Supabase project
-1. Create a Supabase project. Enable **Email** under **Authentication → Providers**, and disable public signups (**Authentication → Providers → Email → disable "Allow new users to sign up"** or manage users strictly from **Authentication → Users**).
+1. Create a Supabase project. Enable **Email** under **Authentication → Providers** and keep **Allow new users to sign up** turned on, so players can register. (This replaces the old step that turned sign-ups off.)
 2. Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `LEGACY_SITE_URL=http://127.0.0.1:3100`. Never put the service-role key or `DATABASE_URL` inside the web app.
 3. Set `DATABASE_URL` in your local shell to the direct or session-pooled PostgreSQL connection string and run:
    ```powershell
    pnpm.cmd --filter @legacy/database exec prisma migrate deploy
    ```
+   This applies `202612190001_accounts` and then `202612270001_scoped_roles`. If the first one was already applied, only the role migration runs: it converts the old Super Admin, Admin and Organizer accounts in place and deletes nothing. Never reset the database.
 4. In **Supabase → Authentication → URL Configuration**, set **Site URL** to `http://127.0.0.1:3100` (or your live Vercel URL) and allow:
    - `<origin>/auth/confirm`
    - `<origin>/auth/confirm?type=recovery`
    - `<origin>/auth/confirm?type=invite`
 5. In Supabase email templates, use token-hash links:
+   - Confirm signup — `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
    - Invite user — `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`
    - Reset password — `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
 
-## 2. Provision your single Super Admin account
-1. In **Supabase → Authentication → Users**, create your owner account (email + password, email confirmed) and copy its **User UID**.
-2. In the Supabase **SQL Editor**, insert your account as the single `super_admin`:
+## 2. Make yourself the Super Admin
+If you provisioned a Super Admin before the role migration, that account stays Super Admin and you can skip this. Otherwise:
+1. Create your account at `/register` and confirm the email.
+2. In **Supabase → Authentication → Users**, copy your **User UID**.
+3. In the Supabase **SQL Editor**, run:
    ```sql
-   insert into public.staff_accounts (user_id, email, display_name, role)
-   values ('<YOUR-SUPABASE-USER-UUID>', '<your-email>', '<Your Name>', 'super_admin');
+   insert into public.platform_roles (user_id, role)
+   values ('<YOUR-SUPABASE-USER-UUID>', 'super_admin');
    ```
-   *(The database enforces a partial unique index `one_active_super_admin` so only one active Super Admin can exist.)*
-3. Restart the web app and sign in at `/login?role=super_admin` → you'll land on `/super-admin`.
+   The database allows exactly one Super Admin.
+4. Sign in at `/login`. You land on `/super-admin`.
 
-## 3. Adding Admins and Organizers
-1. Create the person's login in **Supabase → Authentication → Users** (or send them an invite from Supabase Auth) and copy their **User UID**.
-2. Sign in to `/super-admin` (to add **Admins** or **Organizers**) or `/admin` (to add **Organizers**), paste their UUID, email, and display name, and save.
-3. They can then sign in at `/login?role=admin` or `/login?role=organizer`. You can suspend, unsuspend, or revoke their access at any time from the dashboard — suspension immediately locks them out at both the session guard and PostgreSQL RLS layers.
+## 3. Adding Platform Staff and other roles
+1. The person creates their own account at `/register` first.
+2. **Platform Staff:** on `/super-admin`, enter their account email and tick the modules they may use (users, organizations, tournaments, hosting, players, content, support, rankings, audit). They then see only those modules on `/admin`.
+3. **Organization Admins, Tournament Admins, Referees and Squad Leaders** are added by email from the Organization Admin, Tournament Admin and Squad dashboards by people who already manage that organization, tournament or squad.
+4. The Super Admin, or Platform Staff with the users module, can suspend or restore accounts. Suspension locks the account out at both the session check and PostgreSQL row level security. Only the Super Admin can suspend Platform Staff or the last active admin of an organization.
 
 ## 4. Vercel environment variables
 
-The site runs on Vercel without any variables (public demo mode; `/login` previews the 3 portals while private workspaces stay locked). Once Supabase is ready, add these under **Settings → Environment Variables** (Production) and redeploy:
+The site runs on Vercel without any variables (public demo mode; `/login` and `/register` show the forms while private dashboards stay locked). Once Supabase is ready, add these under **Settings → Environment Variables** (Production) and redeploy:
 
 | Name | Value |
 | --- | --- |
@@ -45,4 +50,4 @@ The site runs on Vercel without any variables (public demo mode; `/login` previe
 
 Never put `DATABASE_URL` on Vercel.
 
-Run `node tests/accounts-db.mjs` for isolated local PostgreSQL verification of the 3-role hierarchy, suspension lockout, private data isolation, and visitor read-only access.
+Run `node tests/accounts-db.mjs` for isolated local PostgreSQL verification of the role migration, sign-up as Player, self-promotion blocking, organization isolation, hosting entitlements, last-admin protection, tournament, referee, squad and player permissions, private ID visibility and visitor read-only access.
