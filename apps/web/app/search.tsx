@@ -29,12 +29,39 @@ function PageRow({ kind, Icon, text }: (typeof pages)[number]) {
     </Link>
   );
 }
+const CACHE_LIMIT = 50;
+const searchCache = new Map<string, Group[]>();
+
+function getCached(term: string): Group[] | undefined {
+  const key = term.toLowerCase();
+  const hit = searchCache.get(key);
+  if (hit !== undefined) {
+    searchCache.delete(key);
+    searchCache.set(key, hit);
+  }
+  return hit;
+}
+
+function setCached(term: string, groups: Group[]) {
+  const key = term.toLowerCase();
+  searchCache.delete(key);
+  searchCache.set(key, groups);
+  if (searchCache.size > CACHE_LIMIT) {
+    const oldest = searchCache.keys().next().value;
+    if (oldest !== undefined) searchCache.delete(oldest);
+  }
+}
+
 async function lookup(term: string, signal?: AbortSignal): Promise<Group[]> {
+  const cached = getCached(term);
+  if (cached !== undefined) return cached;
   const response = await fetch("/search?q=" + encodeURIComponent(term), {
     signal,
   });
   if (!response.ok) throw new Error("Search unavailable");
-  return response.json();
+  const data: Group[] = await response.json();
+  setCached(term, data);
+  return data;
 }
 function Match({ name, term }: { name: string; term: string }) {
   const at = name.toLowerCase().indexOf(term.toLowerCase());
@@ -64,7 +91,14 @@ export function SiteSearch({
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const term = query.trim();
-  const groups = term ? found?.groups : undefined;
+  const cached = term ? searchCache.get(term.toLowerCase()) : undefined;
+  const groups = term
+    ? (cached ??
+      (found?.groups === null && found.term !== term
+        ? undefined
+        : found?.groups))
+    : undefined;
+  const shownTerm = cached !== undefined ? term : (found?.term ?? term);
   // Typing a page's name, such as "rankings", offers the page itself.
   const named =
     term.length < 2
@@ -81,14 +115,17 @@ export function SiteSearch({
 
   useEffect(() => {
     if (!term) return;
+    const hit = getCached(term);
+    if (hit !== undefined) return;
     const request = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        show({ term, groups: await lookup(term, request.signal) });
+        const result = await lookup(term, request.signal);
+        if (!request.signal.aborted) show({ term, groups: result });
       } catch {
         if (!request.signal.aborted) show({ term, groups: null });
       }
-    }, 150);
+    }, 120);
     return () => {
       clearTimeout(timer);
       request.abort();
@@ -141,9 +178,10 @@ export function SiteSearch({
             e.preventDefault();
             if (!term) return;
             const ready =
-              found?.term === term
+              cached ??
+              (found?.term === term
                 ? found.groups
-                : await lookup(term).catch(() => null);
+                : await lookup(term).catch(() => null));
             const first = ready?.[0];
             if (!first && !named.length) return;
             onClose();
@@ -173,7 +211,6 @@ export function SiteSearch({
         </form>
         <div
           className="search-results"
-          data-lenis-prevent
           onClick={(e) => {
             if ((e.target as HTMLElement).closest("a")) onClose();
           }}
@@ -185,7 +222,7 @@ export function SiteSearch({
           ) : !groups ? (
             <p>Searching…</p>
           ) : !groups.length && !named.length ? (
-            <p>No teams, clubs or players match “{found?.term}”.</p>
+            <p>No teams, clubs or players match “{shownTerm}”.</p>
           ) : (
             <>
               {named.map((page) => (
@@ -200,7 +237,7 @@ export function SiteSearch({
                       {more && (
                         <Link
                           href={
-                            "/" + kind + "?q=" + encodeURIComponent(found!.term)
+                            "/" + kind + "?q=" + encodeURIComponent(shownTerm)
                           }
                         >
                           See all
@@ -229,7 +266,7 @@ export function SiteSearch({
                           </span>
                         )}
                         <span>
-                          <Match name={item.name} term={found!.term} />
+                          <Match name={item.name} term={shownTerm} />
                           {item.note && <small>{item.note}</small>}
                         </span>
                       </Link>

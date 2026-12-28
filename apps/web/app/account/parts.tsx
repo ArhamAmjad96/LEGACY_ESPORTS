@@ -1,13 +1,14 @@
 import Link from "next/link";
 import {
   dashboards,
-  dashboardsFor,
   roleLabels,
+  sidebarDashboardsFor,
   type Access,
   type DashboardKey,
 } from "../../lib/access";
 import { AccountForm } from "./form";
 import { DashboardLink } from "./nav-link";
+import { NameAndSlug } from "./slug-input";
 
 export type Person = {
   user_id: string;
@@ -37,11 +38,13 @@ export function Panel({
   title,
   path,
   access,
+  onboardingPath,
   children,
 }: {
   title: string;
   path?: string;
   access?: Access;
+  onboardingPath?: string | null;
   children: React.ReactNode;
 }) {
   const body = (
@@ -54,7 +57,11 @@ export function Panel({
   );
   return path && access ? (
     <section className="section account dashboard">
-      <DashboardNav path={path} access={access} />
+      <DashboardNav
+        path={path}
+        access={access}
+        onboardingPath={onboardingPath}
+      />
       <div className="dashboard-main">{body}</div>
     </section>
   ) : (
@@ -62,13 +69,21 @@ export function Panel({
   );
 }
 
-/** Sidebar with a link to every dashboard this account may switch to. */
-function DashboardNav({ path, access }: { path: string; access: Access }) {
+/** Sidebar with a link to every dashboard relevant to this account's roles. */
+function DashboardNav({
+  path,
+  access,
+  onboardingPath,
+}: {
+  path: string;
+  access: Access;
+  onboardingPath?: string | null;
+}) {
   const current = path.split("/")[1] as DashboardKey;
-  const links: [string, string][] = dashboardsFor(access).map((key) => [
-    dashboards[key].label,
-    "/" + key,
-  ]);
+  const links: [string, string][] = sidebarDashboardsFor(
+    access,
+    onboardingPath,
+  ).map((key) => [dashboards[key].label, "/" + key]);
   links.push(["Change password", "/reset-password"]);
   return (
     <nav className="account-nav" aria-label="Your dashboards">
@@ -94,7 +109,7 @@ function DashboardNav({ path, access }: { path: string; access: Access }) {
         </DashboardLink>
       ))}
       <div className="account-nav-footer">
-        <AccountForm action="logout" label="Sign out" />
+        <AccountForm action="logout" label="Log out" />
       </div>
     </nav>
   );
@@ -150,14 +165,21 @@ export function EmailLine({ label = "Account email" }: { label?: string }) {
 export function Bio({
   value = "",
   label = "About",
+  placeholder,
 }: {
   value?: string;
   label?: string;
+  placeholder?: string;
 }) {
   return (
     <label>
       {label}
-      <textarea name="bio" maxLength={500} defaultValue={value} />
+      <textarea
+        name="bio"
+        maxLength={500}
+        defaultValue={value}
+        placeholder={placeholder}
+      />
     </label>
   );
 }
@@ -312,6 +334,7 @@ export function TournamentForm({
   allowUnassigned,
   tournament,
   selected,
+  submitLabel,
 }: {
   from: string;
   orgs: { id: string; name: string }[];
@@ -330,30 +353,35 @@ export function TournamentForm({
     organization_id: string | null;
   };
   selected?: string;
+  submitLabel?: string;
 }) {
   const t = tournament;
   return (
     <AccountForm
       action="save-tournament"
-      label={t ? "Save tournament settings" : "Create tournament"}
+      label={
+        submitLabel ?? (t ? "Save tournament settings" : "Create tournament")
+      }
     >
       <Hidden name="from" value={from} />
       {t && <Hidden name="id" value={t.id} />}
       {selected && <Hidden name="t" value={selected} />}
-      <div className="grid2">
-        <Line name="name" label="Tournament name" max={80} value={t?.name} />
-        {t ? (
+      {t ? (
+        <div className="grid2">
+          <Line name="name" label="Tournament name" max={80} value={t.name} />
           <Hidden name="slug" value={t.slug} />
-        ) : (
-          <Line
-            name="slug"
-            label="URL slug"
-            pattern="[a-z0-9][a-z0-9\\-]{2,49}"
-            max={50}
-            placeholder="winter-clash-2026"
-          />
-        )}
-      </div>
+        </div>
+      ) : (
+        <NameAndSlug
+          nameLabel="Tournament name"
+          nameMax={80}
+          namePlaceholder="Winter Clash 2026"
+          slugLabel="URL slug"
+          slugPattern="[a-z0-9][a-z0-9\-]{2,49}"
+          slugMax={50}
+          slugPlaceholder="winter-clash-2026"
+        />
+      )}
       <div className="grid3">
         <Line
           name="game"

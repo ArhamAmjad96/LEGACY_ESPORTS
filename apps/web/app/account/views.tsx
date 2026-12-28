@@ -12,6 +12,7 @@ import {
 } from "../../lib/access";
 import { mediaUrl } from "../../lib/media";
 import { supabase } from "../../lib/supabase";
+import { SignUpPathPicker, type SignUpPathKey } from "./auth-picker";
 import { AccountForm } from "./form";
 import { OrgAdminWorkspace } from "./organization";
 import { DataError, Panel, WorkspaceSkeleton } from "./parts";
@@ -144,15 +145,19 @@ export async function AccountView({
   message,
   saved,
   selected,
+  roleParam,
+  nextParam,
 }: {
   path: string[];
   message?: string;
   saved: boolean;
   selected?: string;
+  roleParam?: string;
+  nextParam?: string;
 }) {
   const [section] = path;
   if (!accountSections.has(section) || path.length > 1) notFound();
-  const { client, userId, access } = await getRequestAccess();
+  const { client, userId, access, onboardingPath } = await getRequestAccess();
 
   if (section === "login") {
     return (
@@ -160,9 +165,8 @@ export async function AccountView({
         <AccountForm action="login" label="Sign in">
           <AuthBrand />
           <p className="portal-note">
-            One account for players, squads, organizations, tournament staff
-            and the Legacy Esports team. Your dashboards follow the roles you
-            hold.
+            Sign in with your email and password. Your account opens the right
+            dashboard automatically.
           </p>
           {!client && <NotConnected what="sign-in" />}
           {message === "denied" && (
@@ -190,9 +194,12 @@ export async function AccountView({
               required
             />
           </label>
+          <div className="auth-switch">
+            <span>Don&apos;t have an account?</span>{" "}
+            <Link href="/register">Sign up</Link>
+          </div>
           <div className="auth-links">
             <Link href="/recovery">Forgot password?</Link>
-            <Link href="/register">Create account</Link>
             <Link href="/">Return to site →</Link>
           </div>
         </AccountForm>
@@ -201,14 +208,21 @@ export async function AccountView({
   }
 
   if (section === "register") {
+    const initialPath: SignUpPathKey =
+      roleParam === "organization" || nextParam === "/org-admin"
+        ? "organization"
+        : roleParam === "referee"
+          ? "referee"
+          : "player";
     return (
-      <AuthLayout title="Create your player account">
+      <AuthLayout title="Create your account">
         <AccountForm action="sign-up" label="Create account">
           <AuthBrand />
+          <SignUpPathPicker initialPath={initialPath} />
           <p className="portal-note">
-            Every new account starts as a Player. Squad and organization roles
-            come from what you create, and tournament roles are assigned to
-            you.
+            Super Admin and Platform Staff (Admin) accounts are assigned by the
+            Super Admin — sign in directly on the{" "}
+            <Link href="/login">Sign in page</Link>.
           </p>
           {!client && <NotConnected what="sign-up" />}
           <label>
@@ -299,7 +313,12 @@ export async function AccountView({
 
   if (section === "reset-password") {
     return (
-      <Panel title="Change password" path="/reset-password" access={access}>
+      <Panel
+        title="Change password"
+        path="/reset-password"
+        access={access}
+        onboardingPath={onboardingPath}
+      >
         <div className="account-tile">
           <AccountForm action="reset-password" label="Save new password">
             <label>
@@ -324,7 +343,12 @@ export async function AccountView({
   const key = section as DashboardKey;
   const Workspace = workspaces[key];
   return (
-    <Panel title={dashboards[key].title} path={"/" + key} access={access}>
+    <Panel
+      title={dashboards[key].title}
+      path={"/" + key}
+      access={access}
+      onboardingPath={onboardingPath}
+    >
       {dashboardsFor(access).includes(key) ? (
         <Suspense fallback={<WorkspaceSkeleton />}>
           <Workspace

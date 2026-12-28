@@ -300,19 +300,10 @@ export async function TournamentAdminWorkspace({
   const scopes: string[] = [];
   if (orgIds.length) scopes.push(`organization_id.in.(${orgIds.join(",")})`);
   if (taIds.length) scopes.push(`id.in.(${taIds.join(",")})`);
-  const [tournaments, allOrgs] = await Promise.all([
-    (platform ? base : base.or(scopes.join(",")))
-      .order("created_at", { ascending: false })
-      .returns<TournamentRow[]>(),
-    platform
-      ? client
-          .from("organizations")
-          .select("id,name")
-          .order("name")
-          .returns<{ id: string; name: string }[]>()
-      : Promise.resolve({ data: [] as { id: string; name: string }[], error: null }),
-  ]);
-  if (tournaments.error || allOrgs.error) return <DataError />;
+  const tournaments = await (platform ? base : base.or(scopes.join(",")))
+    .order("created_at", { ascending: false })
+    .returns<TournamentRow[]>();
+  if (tournaments.error) return <DataError />;
   if (!tournaments.data.length)
     return <p>No tournaments assigned to you yet.</p>;
 
@@ -324,6 +315,7 @@ export async function TournamentAdminWorkspace({
     (!!current.organization_id && orgIds.includes(current.organization_id));
 
   const [
+    allOrgs,
     people,
     registrations,
     matches,
@@ -332,8 +324,18 @@ export async function TournamentAdminWorkspace({
     standings,
     stats,
     announcements,
-    evidence,
+    evidenceBundle,
   ] = await Promise.all([
+    platform
+      ? client
+          .from("organizations")
+          .select("id,name")
+          .order("name")
+          .returns<{ id: string; name: string }[]>()
+      : Promise.resolve({
+          data: [] as { id: string; name: string }[],
+          error: null,
+        }),
     client.rpc("scope_people", { p_kind: "tournament", p_id: t }),
     client
       .from("tournament_registrations")
@@ -373,9 +375,14 @@ export async function TournamentAdminWorkspace({
       .select("id,match_id,path,note,created_at,matches!inner(tournament_id)")
       .eq("matches.tournament_id", t)
       .order("created_at", { ascending: false })
-      .returns<EvidenceRow[]>(),
+      .returns<EvidenceRow[]>()
+      .then(async (res) => {
+        const rows = res.error ? [] : res.data;
+        return { rows, links: await signEvidence(client, rows) };
+      }),
   ]);
   if (
+    allOrgs.error ||
     people.error ||
     registrations.error ||
     matches.error ||
@@ -383,8 +390,7 @@ export async function TournamentAdminWorkspace({
     reports.error
   )
     return <DataError />;
-  const evidenceRows = evidence.error ? [] : evidence.data;
-  const links = await signEvidence(client, evidenceRows);
+  const { rows: evidenceRows, links } = evidenceBundle;
   const summary = stats.error ? null : (stats.data as TournamentStats | null);
   const standingRows = (standings.error ? [] : (standings.data ?? [])) as Standing[];
 
@@ -955,26 +961,29 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
   const tournamentIds = [...new Set(assignments.map((a) => a.id))];
   if (!tournamentIds.length) return <p>No matches assigned to you yet.</p>;
 
-  const [allMatches, results, evidence] = await Promise.all([
-    client
-      .from("matches")
-      .select(matchColumns)
-      .in("tournament_id", tournamentIds)
-      .order("scheduled_at", { ascending: true, nullsFirst: false })
-      .returns<Match[]>(),
-    client
-      .from("match_results")
-      .select("match_id,status,score_a,score_b,evidence_url,matches!inner(tournament_id)")
-      .in("matches.tournament_id", tournamentIds)
-      .returns<Result[]>(),
-    client
-      .from("match_evidence")
-      .select("id,match_id,path,note,created_at,matches!inner(tournament_id)")
-      .in("matches.tournament_id", tournamentIds)
-      .order("created_at", { ascending: false })
-      .returns<EvidenceRow[]>(),
-  ]);
-  if (allMatches.error || results.error) return <DataError />;
+  const matchesPromise = client
+    .from("matches")
+    .select(matchColumns)
+    .in("tournament_id", tournamentIds)
+    .order("scheduled_at", { ascending: true, nullsFirst: false })
+    .returns<Match[]>();
+  const resultsPromise = client
+    .from("match_results")
+    .select("match_id,status,score_a,score_b,evidence_url,matches!inner(tournament_id)")
+    .in("matches.tournament_id", tournamentIds)
+    .returns<Result[]>();
+  const evidencePromise = client
+    .from("match_evidence")
+    .select("id,match_id,path,note,created_at,matches!inner(tournament_id)")
+    .in("matches.tournament_id", tournamentIds)
+    .order("created_at", { ascending: false })
+    .returns<EvidenceRow[]>();
+
+  const allMatches = await matchesPromise;
+  if (allMatches.error) {
+    await Promise.all([resultsPromise, evidencePromise]);
+    return <DataError />;
+  }
   const matches = allMatches.data.filter(
     (m) =>
       m.status !== "bye" &&
@@ -984,39 +993,53 @@ export async function RefereeWorkspace({ client, access, saved }: Props) {
           (a.match_id === null || a.match_id === m.id),
       ),
   );
-  if (!matches.length)
+  if (!matches.length) {
+    const [results] = await Promise.all([resultsPromise, evidencePromise]);
+    if (results.error) return <DataError />;
     return (
       <>
         <Saved show={saved} text="Match updated." />
         <p>No matches assigned to you yet.</p>
       </>
     );
+  }
 
+  const matchIdSet = new Set(matches.map((m) => m.id));
   const squadIds = [
     ...new Set(
-      matches.flatMap((m) => [m.squad_a, m.squad_b]).filter((x): x is string => !!x),
+      matches
+        .flatMap((m) => [m.squad_a, m.squad_b])
+        .filter((x): x is string => !!x),
     ),
   ];
-  const evidenceRows = evidence.error
-    ? []
-    : evidence.data.filter((e) => matches.some((m) => m.id === e.match_id));
-  const [squads, rosters, links] = await Promise.all([
-    client
-      .from("squads")
-      .select("id,name,tag")
-      .in("id", squadIds)
-      .returns<SquadName[]>(),
-    client
-      .from("squad_memberships")
-      .select(
-        "squad_id,role,slot,player_profiles(id,display_name,handle,ign,role,player_private_ids(game_id,server_id))",
-      )
-      .in("squad_id", squadIds)
-      .is("left_at", null)
-      .returns<RosterRow[]>(),
-    signEvidence(client, evidenceRows),
+  const [results, squads, rosters, evidenceBundle] = await Promise.all([
+    resultsPromise,
+    squadIds.length
+      ? client
+          .from("squads")
+          .select("id,name,tag")
+          .in("id", squadIds)
+          .returns<SquadName[]>()
+      : Promise.resolve({ data: [] as SquadName[], error: null }),
+    squadIds.length
+      ? client
+          .from("squad_memberships")
+          .select(
+            "squad_id,role,slot,player_profiles(id,display_name,handle,ign,role,player_private_ids(game_id,server_id))",
+          )
+          .in("squad_id", squadIds)
+          .is("left_at", null)
+          .returns<RosterRow[]>()
+      : Promise.resolve({ data: [] as RosterRow[], error: null }),
+    evidencePromise.then(async (ev) => {
+      const rows = ev.error
+        ? []
+        : ev.data.filter((e) => matchIdSet.has(e.match_id));
+      return { rows, links: await signEvidence(client, rows) };
+    }),
   ]);
-  if (squads.error || rosters.error) return <DataError />;
+  if (results.error || squads.error || rosters.error) return <DataError />;
+  const { rows: evidenceRows, links } = evidenceBundle;
   const squadName = (id: string | null) => {
     if (!id) return "TBD";
     const s = squads.data.find((x) => x.id === id);

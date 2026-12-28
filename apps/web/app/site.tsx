@@ -35,6 +35,7 @@ import {
 } from "./demo";
 import { Hero } from "./hero";
 import { SiteSearch } from "./search";
+import { AccountForm } from "./account/form";
 import type { AccountLink } from "../lib/roles";
 const Today = createContext("");
 function Brand({ full = false }: { full?: boolean }) {
@@ -71,7 +72,14 @@ function Nav({ account }: { account: AccountLink | null }) {
   const ref = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const scroll = () => ref.current?.classList.toggle("small", scrollY > 70);
+    let isSmall = false;
+    const scroll = () => {
+      const next = scrollY > 70;
+      if (next !== isSmall) {
+        isSmall = next;
+        ref.current?.classList.toggle("small", next);
+      }
+    };
     const close = (e: Event) => {
       if (!ref.current?.contains(e.target as Node)) set("");
     };
@@ -103,8 +111,9 @@ function Nav({ account }: { account: AccountLink | null }) {
       onKeyDown={(e) => {
         if (drawer && e.key === "Tab" && innerWidth <= 1100) {
           const last =
-            ref.current?.querySelector<HTMLAnchorElement>(".sign") ??
-            ref.current?.querySelector<HTMLAnchorElement>(".host");
+            ref.current?.querySelector<HTMLElement>(".header-account button") ??
+            ref.current?.querySelector<HTMLElement>(".sign") ??
+            ref.current?.querySelector<HTMLElement>(".host");
           if (e.shiftKey && document.activeElement === trigger.current) {
             e.preventDefault();
             last?.focus();
@@ -180,9 +189,16 @@ function Nav({ account }: { account: AccountLink | null }) {
         <Link className="btn host" href="/host">
           Host Tournament <ArrowUpRight size={17} />
         </Link>
-        {account && (
-          <Link className="sign" href={account.href}>
-            {account.label}
+        {account ? (
+          <div className="header-account">
+            <Link className="sign" href={account.href}>
+              {account.label}
+            </Link>
+            <AccountForm action="logout" label="Log out" />
+          </div>
+        ) : (
+          <Link className="sign" href="/login">
+            Sign in
           </Link>
         )}
       </nav>
@@ -988,30 +1004,6 @@ export default function Site({
 }) {
   const path = usePathname(),
     [, kind, id, tab] = path.split("/");
-  useEffect(() => {
-    if (
-      !matchMedia("(pointer:fine) and (prefers-reduced-motion:no-preference)")
-        .matches
-    )
-      return;
-    let cancelled = false,
-      stop: undefined | (() => void);
-    import("lenis").then(({ default: Lenis }) => {
-      if (cancelled) return;
-      const l = new Lenis({
-        autoRaf: true,
-        anchors: true,
-        lerp: 0.09,
-        allowNestedScroll: true,
-        stopInertiaOnNavigate: true,
-      });
-      stop = () => l.destroy();
-    });
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
-  }, []);
   const title = lists[kind]?.find((s) => slug(s) === id) || titles[kind];
   return (
     <Today.Provider value={today}>

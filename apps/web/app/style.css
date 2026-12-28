@@ -261,19 +261,18 @@ header {
   padding: 0 4%;
   gap: 2.4vw;
   background: var(--bar-top);
+  contain: layout style;
   transition:
-    height 0.25s,
-    margin-bottom 0.25s,
-    background-color 0.25s,
-    backdrop-filter 0.25s;
+    background-color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
   box-shadow: 0 1px 0 var(--border);
 }
-/* The margin replaces the lost height, so the page does not shift mid-scroll. */
 header.small {
-  height: 68px;
-  margin-bottom: 14px;
   background: var(--bar);
-  backdrop-filter: blur(16px);
+  box-shadow:
+    0 1px 0 var(--border),
+    var(--shadow);
+  backdrop-filter: blur(12px);
 }
 /* Promotional type is slanted. Section headings are upright. */
 .brand,
@@ -297,12 +296,10 @@ h3 {
   width: auto;
   flex: none;
   object-fit: contain;
-  transition:
-    height 0.25s,
-    transform 0.22s var(--ease);
+  transition: transform 0.22s var(--ease);
 }
 header.small .brand-mark {
-  height: 42px;
+  transform: scale(0.84);
 }
 .brand-lockup {
   gap: 0;
@@ -326,7 +323,6 @@ header.small .brand-mark {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 7px;
-  backdrop-filter: blur(10px);
 }
 .org-logo {
   object-fit: contain;
@@ -387,6 +383,7 @@ aside,
   border: 1px solid var(--border);
   border-radius: 7px;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
 }
 .group [aria-expanded="true"] + aside,
 .open .search-results {
@@ -547,6 +544,34 @@ aside .active {
   padding: 0 16px;
   font-size: inherit;
   gap: 7px;
+}
+.header-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.header-account form {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.header-account button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.header-account button:hover {
+  background: var(--surface-elevated);
+  border-color: var(--border-hover);
+  color: var(--primary);
+  transform: none;
 }
 .outline {
   background: color-mix(in srgb, var(--secondary) 60%, transparent);
@@ -731,14 +756,13 @@ p {
   animation: bob 2.4s ease-in-out infinite;
 }
 .hero + * {
-  scroll-margin-top: 67px;
+  scroll-margin-top: var(--header);
 }
 .marquee {
   width: 100%;
   overflow: hidden;
   border-block: 1px solid var(--border);
   background: var(--bar);
-  backdrop-filter: blur(12px);
   padding: 15px 0;
 }
 .marquee-view {
@@ -754,6 +778,7 @@ p {
 .marquee-track {
   display: flex;
   width: max-content;
+  will-change: transform;
 }
 .marquee-group {
   display: flex;
@@ -797,7 +822,6 @@ p {
     display: flex;
   }
   .marquee-track {
-    will-change: transform;
     animation: marquee 32s linear infinite;
   }
   .marquee:hover .marquee-track {
@@ -921,14 +945,7 @@ h3 {
   border: 1px solid var(--border);
   overflow: hidden;
   border-radius: 7px;
-}
-.event,
-.tile,
-.board,
-.podium a,
-form,
-details {
-  backdrop-filter: blur(10px);
+  contain: layout style;
 }
 .event:hover,
 a.tile:hover {
@@ -996,6 +1013,10 @@ a.tile:hover h3 {
 }
 .directory {
   grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+}
+.staff-list > article {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
 }
 .tile {
   text-align: center;
@@ -1305,8 +1326,8 @@ article {
 }
 @keyframes reveal {
   from {
-    opacity: 0;
-    translate: 0 44px;
+    opacity: 0.35;
+    translate: 0 14px;
   }
 }
 @keyframes underline {
@@ -1339,21 +1360,30 @@ main > .section:first-child:not(.account) {
   .section .directory > *,
   .section .board > *,
   .section .partners > * {
-    animation: reveal cubic-bezier(0.3, 0.7, 0.3, 1) both;
+    animation: reveal cubic-bezier(0.22, 1, 0.36, 1) both;
     animation-timeline: view();
-    animation-range: entry 0px entry 150px;
+    animation-range: entry 0px entry 55px;
   }
   @media (min-width: 701px) {
     .grid3 > :nth-child(3n + 2) {
-      animation-range: entry 25px entry 175px;
+      animation-range: entry 8px entry 63px;
     }
     .grid3 > :nth-child(3n) {
-      animation-range: entry 50px entry 200px;
+      animation-range: entry 16px entry 71px;
     }
   }
 }
 
 /* Below this width the header keeps a search button and opens the field under it. */
+@media (max-width: 1400px) and (min-width: 1101px) {
+  header:has(.header-account) {
+    gap: 1.6vw;
+    padding-inline: 3%;
+  }
+  header:has(.header-account) > nav {
+    gap: clamp(10px, 1.15vw, 24px);
+  }
+}
 @media (max-width: 1279px) {
   .site-search {
     flex: none;
@@ -1390,6 +1420,7 @@ main > .section:first-child:not(.account) {
     padding: 0;
     border: 0;
     box-shadow: none;
+    backdrop-filter: none;
   }
 }
 @media (max-width: 1200px) {
@@ -1425,8 +1456,8 @@ main > .section:first-child:not(.account) {
     right: 0;
     border-radius: 0;
   }
-  header.small {
-    margin-bottom: 0;
+  header.small .brand-mark {
+    transform: none;
   }
   .burger {
     display: block;
@@ -1486,6 +1517,7 @@ main > .section:first-child:not(.account) {
     width: auto;
     margin-top: 12px;
     box-shadow: none;
+    backdrop-filter: none;
   }
   .group [aria-expanded="true"] + aside {
     display: block;
@@ -1496,6 +1528,16 @@ main > .section:first-child:not(.account) {
   }
   .sign {
     text-align: center;
+  }
+  .header-account {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .header-account form,
+  .header-account button {
+    width: 100%;
   }
   .grid3 {
     gap: 14px;
@@ -1538,17 +1580,6 @@ main > .section:first-child:not(.account) {
   .eyebrow:before,
   .eyebrow:after {
     width: 24px;
-  }
-  /* Blur is costly on phones, so only the header and the strip keep it. */
-  .marquee,
-  .event,
-  .tile,
-  .brand-panel,
-  .board,
-  .podium a,
-  form,
-  details {
-    backdrop-filter: none;
   }
   .actions {
     gap: 8px;
@@ -1767,11 +1798,6 @@ main > .section:first-child:not(.account) {
   min-height: 72vh;
   padding: 0;
 }
-.dashboard :is(form, details),
-.account-tile,
-.account-nav {
-  backdrop-filter: blur(8px);
-}
 .dashboard :is(h1, h2, h3) {
   font-family: var(--text);
   letter-spacing: -0.015em;
@@ -1779,6 +1805,36 @@ main > .section:first-child:not(.account) {
 }
 .dashboard .heading > h1:before {
   display: none;
+}
+.dashboard .heading {
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+.dashboard-head-actions {
+  flex: none;
+}
+.dashboard-head-actions form {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.dashboard-head-actions button {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.dashboard-head-actions button:hover {
+  background: var(--surface-elevated);
+  border-color: var(--border-hover);
+  color: var(--primary);
+  transform: none;
 }
 .dashboard h1 {
   font-size: clamp(28px, 2.6vw, 40px);
@@ -1923,17 +1979,11 @@ main > .section:first-child:not(.account) {
   border-radius: 7px;
   margin-bottom: 24px;
   padding: 12px 24px;
+  contain: layout style;
 }
 .account-tile :is(form, details),
 .roster details :is(form, details) {
   background: var(--surface-elevated);
-}
-/* Panels inside panels and bare search forms have nothing to blur. */
-.account-tile :is(form, details),
-.roster details :is(form, details),
-.search-field,
-.account-search {
-  backdrop-filter: none;
 }
 .account ul {
   list-style: disc;
@@ -1983,6 +2033,99 @@ main > .section:first-child:not(.account) {
   margin: 0 0 14px;
   font-size: 14px;
   color: var(--foreground-secondary);
+}
+.signup-question {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.signup-roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.signup-role,
+.account-form .signup-role {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  transition:
+    border-color var(--fast),
+    background-color var(--fast);
+}
+.signup-role strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.signup-role span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.signup-role:hover,
+.account-form .signup-role:hover {
+  color: var(--foreground);
+  border-color: var(--border-hover);
+  background: var(--surface-elevated);
+}
+.signup-role:hover span {
+  color: var(--foreground-secondary);
+}
+.signup-role.active,
+.account-form .signup-role.active {
+  color: var(--foreground);
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+}
+.signup-role.active strong {
+  color: var(--primary);
+}
+.auth-switch {
+  margin: 4px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--foreground-secondary);
+}
+.auth-switch a {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.org-onboarding,
+.org-first-tournament {
+  border-left: 3px solid var(--primary);
+}
+.org-first-tournament:not(.account-tile) {
+  padding: 16px 20px;
+  margin-block: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: 7px;
+}
+.step-kicker {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--primary);
 }
 .account-notice {
   margin: 0 0 14px;
@@ -2111,6 +2254,11 @@ main > .section:first-child:not(.account) {
     margin-top: 0;
     padding-top: 0;
     margin-left: auto;
+  }
+}
+@media (max-width: 600px) {
+  .signup-roles {
+    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 480px) {

@@ -1,6 +1,6 @@
 # MOTION SYSTEM
 
-Lenis runs on fine pointers with normal motion preferences. Mobile uses native scrolling. HTML anchors retain their targets. CSS controls the drawer, sticky header, hover feedback and scroll reveals. Check reduced motion and keyboard behavior when changing transitions.
+Native browser GPU-composited scrolling is used everywhere for zero input delay (no Lenis scroll hijacking). HTML anchors retain their targets. CSS controls the drawer, sticky header, hover feedback and tight scroll reveals (55–71px entry range). Check reduced motion and keyboard behavior when changing transitions.
 
 The hero enters once per page load with Motion for React, on cubic-bezier(0.22, 1, 0.36, 1). The quote of the day starts at 150ms, "Compete. Organize." slides up from behind a mask at 300ms, "Build your" follows at 450ms, the buttons at 620 and 700ms and the scroll arrow at 780ms. Scrolling back does not replay it. The code is in apps/web/app/hero.tsx.
 

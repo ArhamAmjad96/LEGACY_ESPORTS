@@ -1,11 +1,13 @@
 // Public tournament pages for the live site. Visitors read only published
 // tournaments; every query below also filters to published data explicitly so
 // signed-in managers never see their drafts here.
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shield } from "lucide-react";
 import { mediaUrl } from "../../lib/media";
 import { supabase } from "../../lib/supabase";
+import { WorkspaceSkeleton } from "../account/parts";
 
 export type Standing = {
   group_label: string;
@@ -320,7 +322,9 @@ export async function LiveTournaments({
           </Link>
         ))}
       </div>
-      <TabContent client={client} tournament={t} tab={current} />
+      <Suspense fallback={<WorkspaceSkeleton />}>
+        <TabContent client={client} tournament={t} tab={current} />
+      </Suspense>
     </Page>
   );
 }
@@ -335,9 +339,10 @@ async function squadNames(client: Client, ids: (string | null)[]) {
     .select("id,name,slug,tag,logo_path")
     .in("id", wanted)
     .returns<SquadInfo[]>();
+  const byId = new Map(data?.map((x) => [x.id, x]) ?? []);
   const name = (id: string | null) => {
     if (!id) return "TBD";
-    const s = data?.find((x) => x.id === id);
+    const s = byId.get(id);
     return s ? `${s.name} [${s.tag}]` : "Squad";
   };
   return { error, name };

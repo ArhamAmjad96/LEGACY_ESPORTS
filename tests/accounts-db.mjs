@@ -595,6 +595,115 @@ try {
     "Competition tools: groups, brackets with byes and advancement, announcements, uploads, analytics, support requests and rankings checks passed.",
   );
 
+  // =================== Organization first tournament migration ===================
+  await asOperator();
+  await db.exec(await migration("202612280002_org_first_tournament"));
+
+  // Existing orgs that already created tournaments do NOT get an extra free entitlement.
+  await as("organizer");
+  await assert.rejects(
+    db.query(saveTournament, [null, "autumn-cup", "Autumn Cup", legacyArena, "Mobile Legends: Bang Bang", "Upcoming", "", 16, null, "", false]),
+    /No hosting entitlement left/,
+  );
+
+  // Backfilled org (rival had 0 tournaments and 0 entitlements) receives 1 starter entitlement,
+  // can create its first tournament immediately, and needs hosting approval for its second.
+  await as("organizerTwo");
+  assert.equal(
+    await value("select count(*)::int from public.hosting_entitlements where organization_id = $1 and consumed_at is null and event_name = 'First tournament'", [rival]),
+    1,
+    "existing org with zero tournaments receives 1 backfilled starter entitlement",
+  );
+  const rivalFirst = await value(saveTournament, [
+    null, "rival-open", "Rival Open", rival, "Mobile Legends: Bang Bang", "Registration Open", "", 16, null, "", true,
+  ]);
+  assert.equal(
+    await value("select tournament_id from public.hosting_entitlements where organization_id = $1", [rival]),
+    rivalFirst,
+  );
+  await assert.rejects(
+    db.query(saveTournament, [null, "rival-series-2", "Rival Series 2", rival, "Mobile Legends: Bang Bang", "Upcoming", "", 16, null, "", false]),
+    /No hosting entitlement left/,
+  );
+  const rivalRequest = await value("select public.request_hosting($1,'Rival Series 2','Second event')", [rival]);
+  await as("founder");
+  await db.query("select public.review_hosting($1,'approve')", [rivalRequest]);
+  await as("organizerTwo");
+  await value(saveTournament, [
+    null, "rival-series-2", "Rival Series 2", rival, "Mobile Legends: Bang Bang", "Upcoming", "", 16, null, "", false,
+  ]);
+
+  // Newly created organizations after the migration receive 1 starter entitlement automatically,
+  // can create their first tournament right away, and are blocked on their second until approved.
+  await as("leader");
+  const starterOrg = await value("select public.create_organization('starter-org','Starter Org','New organizer')");
+  assert.equal(
+    await value("select count(*)::int from public.hosting_entitlements where organization_id = $1 and consumed_at is null and event_name = 'First tournament'", [starterOrg]),
+    1,
+    "newly created org receives 1 starter entitlement",
+  );
+  const starterFirst = await value(saveTournament, [
+    null, "starter-cup", "Starter Cup", starterOrg, "Mobile Legends: Bang Bang", "Registration Open", "", 16, null, "", true,
+  ]);
+  assert.equal(
+    await value("select tournament_id from public.hosting_entitlements where organization_id = $1", [starterOrg]),
+    starterFirst,
+  );
+  await assert.rejects(
+    db.query(saveTournament, [null, "starter-cup-2", "Starter Cup 2", starterOrg, "Mobile Legends: Bang Bang", "Upcoming", "", 16, null, "", false]),
+    /No hosting entitlement left/,
+  );
+  await asVisitor();
+  await assert.rejects(db.query("select public.create_organization('anon-org','Anon Org','')"), /permission denied/);
+
+  console.log(
+    "Org first tournament: existing orgs with tournaments stay gated, backfilled and newly created orgs get 1 starter tournament entitlement and require hosting approval for a second.",
+  );
+
+  // =================== Performance indexes migration ===================
+  await asOperator();
+  await db.exec(await migration("202612280003_performance_indexes"));
+  const expectedIndexes = [
+    "tournaments_organization_idx",
+    "tournaments_published_starts_idx",
+    "hosting_entitlements_org_avail_idx",
+    "hosting_requests_org_created_idx",
+    "tournament_registrations_squad_idx",
+    "tournament_registrations_tournament_status_idx",
+    "squad_invites_player_idx",
+    "matches_squad_a_idx",
+    "matches_squad_b_idx",
+    "matches_winner_idx",
+    "matches_next_match_idx",
+    "match_reports_match_idx",
+    "tournament_staff_match_idx",
+    "tournament_groups_squad_idx",
+    "ranking_entries_squad_idx",
+    "ranking_adjustments_season_idx",
+    "ranking_adjustments_squad_idx",
+    "support_tickets_tournament_idx",
+    "audit_logs_created_idx",
+    "audit_logs_actor_idx",
+    "organizations_created_by_idx",
+    "player_profiles_created_by_idx",
+    "squads_created_by_idx",
+    "tournaments_created_by_idx",
+    "accounts_created_by_idx",
+  ];
+  assert.equal(
+    await value(
+      "select count(*)::int from pg_indexes where schemaname = 'public' and indexname = any($1)",
+      [expectedIndexes],
+    ),
+    expectedIndexes.length,
+    "all 25 performance indexes exist",
+  );
+  // Idempotent re-application.
+  await db.exec(await migration("202612280003_performance_indexes"));
+  console.log(
+    "Performance indexes: all 25 covering indexes created and verified idempotent.",
+  );
+
   // =================== A brand-new, empty project ===================
   const fresh = new PGlite();
   try {
@@ -615,7 +724,13 @@ try {
         name text not null, owner uuid default auth.uid(), unique (bucket_id, name));
       alter table storage.objects enable row level security;
     `);
-    for (const name of ["202612190001_accounts", "202612270001_scoped_roles", "202612280001_competition_tools"])
+    for (const name of [
+      "202612190001_accounts",
+      "202612270001_scoped_roles",
+      "202612280001_competition_tools",
+      "202612280002_org_first_tournament",
+      "202612280003_performance_indexes",
+    ])
       await fresh.exec(await migration(name));
     await fresh.exec("set role auth_service");
     await fresh.query("insert into auth.users(id,email,raw_user_meta_data) values ($1,'first@legacy.test',$2)", [

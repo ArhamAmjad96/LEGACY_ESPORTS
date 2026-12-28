@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
@@ -611,6 +612,12 @@ const forms: Record<string, (values: Record<string, unknown>) => Prepared> = {
   ),
 };
 
+const allowedNextPaths = new Set(["/org-admin", "/player"]);
+
+function safeNext(raw: unknown): string | null {
+  return typeof raw === "string" && allowedNextPaths.has(raw) ? raw : null;
+}
+
 export async function accountAction(
   _: string,
   data: FormData,
@@ -631,32 +638,62 @@ export async function accountAction(
       password: secret.data,
     });
     if (error) return "Sign-in failed. Check your email and password.";
-    const { access } = await currentAccess(client);
+    const { user, access } = await currentAccess(client);
     if (!access) {
       await client.auth.signOut({ scope: "local" });
       return "This account is suspended or not set up. Contact Legacy Esports support.";
     }
-    redirect("/" + primaryDashboard(access));
+    const jar = await cookies();
+    const preferredNext =
+      safeNext(user?.user_metadata?.onboarding_path) ??
+      safeNext(jar.get("legacy_next")?.value);
+    if (jar.has("legacy_next")) jar.delete("legacy_next");
+    const defaultDash = primaryDashboard(access);
+    if (defaultDash !== "player") redirect("/" + defaultDash);
+    redirect(preferredNext === "/org-admin" ? "/org-admin" : "/player");
   }
 
   if (action === "sign-up") {
     const displayName = name.safeParse(data.get("name"));
     if (!address.success || !secret.success || !displayName.success)
       return "Enter your name, a valid email and a password of 8 to 72 characters.";
-    // Only a display name goes with the sign-up. Every new account starts as
-    // a Player; platform roles can never be chosen here.
+    const nextPath = safeNext(data.get("next"));
+    const jar = await cookies();
+    // Every new account starts as a Player; platform roles can never be chosen
+    // here. onboarding_path is strictly a UI redirect preference (allowlisted
+    // to "/org-admin" or "/player"), never a role, and Postgres completely
+    // ignores it for authorization.
     const { data: created, error } = await client.auth.signUp({
       email: address.data,
       password: secret.data,
       options: {
-        data: { display_name: displayName.data },
-        emailRedirectTo: site + "/auth/confirm",
+        data: {
+          display_name: displayName.data,
+          ...(nextPath ? { onboarding_path: nextPath } : {}),
+        },
+        emailRedirectTo:
+          site +
+          "/auth/confirm" +
+          (nextPath ? "?next=" + encodeURIComponent(nextPath) : ""),
       },
     });
     if (error)
       return "Could not create the account. Try another email or try again shortly.";
-    if (created.session) redirect("/player");
-    return "Check your email for a confirmation link, then sign in.";
+    if (created.session) {
+      jar.delete("legacy_next");
+      redirect(nextPath ?? "/player");
+    }
+    if (nextPath) {
+      jar.set("legacy_next", nextPath, {
+        httpOnly: true,
+        maxAge: 60 * 60,
+        path: "/",
+        sameSite: "lax",
+      });
+    } else {
+      jar.delete("legacy_next");
+    }
+    return "Check your email for a confirmation link, then sign in once confirmed.";
   }
 
   if (action === "recovery") {

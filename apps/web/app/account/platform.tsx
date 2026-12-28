@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   can,
@@ -20,6 +21,7 @@ import {
   Saved,
   Stat,
   TournamentForm,
+  WorkspaceSkeleton,
   tournamentStatuses,
   type AuditRow,
   type Person,
@@ -94,14 +96,42 @@ function NoAccess() {
   );
 }
 
+async function PlatformStaffList({
+  client,
+  from,
+}: {
+  client: SupabaseClient;
+  from: From;
+}) {
+  const staff = await client.rpc("scope_people", { p_kind: "platform" });
+  if (staff.error) return <DataError />;
+  return (
+    <PeopleList
+      people={(staff.data ?? []) as Person[]}
+      empty="No Platform Staff yet."
+      remove={(p) =>
+        p.role === "platform_staff" && p.email ? (
+          <Button
+            action="platform-staff"
+            label="Revoke"
+            from={from}
+            fields={{ operation: "revoke", email: p.email }}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
 export async function SuperAdminWorkspace({ client, access, saved }: Props) {
   if (access.platform_role !== "super_admin") return <NoAccess />;
   const from: From = "/super-admin";
-  const staff = await client.rpc("scope_people", { p_kind: "platform" });
   return (
     <>
       <Saved show={saved} />
-      <Analytics client={client} />
+      <Suspense fallback={<WorkspaceSkeleton />}>
+        <Analytics client={client} />
+      </Suspense>
 
       <h2>Platform Staff</h2>
       <div className="account-tile">
@@ -127,24 +157,9 @@ export async function SuperAdminWorkspace({ client, access, saved }: Props) {
           </fieldset>
         </AccountForm>
       </div>
-      {staff.error ? (
-        <DataError />
-      ) : (
-        <PeopleList
-          people={(staff.data ?? []) as Person[]}
-          empty="No Platform Staff yet."
-          remove={(p) =>
-            p.role === "platform_staff" && p.email ? (
-              <Button
-                action="platform-staff"
-                label="Revoke"
-                from={from}
-                fields={{ operation: "revoke", email: p.email }}
-              />
-            ) : null
-          }
-        />
-      )}
+      <Suspense fallback={<WorkspaceSkeleton />}>
+        <PlatformStaffList client={client} from={from} />
+      </Suspense>
 
       <Modules client={client} access={access} from={from} />
     </>
@@ -171,14 +186,18 @@ export async function StaffWorkspace({ client, access, saved }: Props) {
           </p>
         )}
       </div>
-      {access.permissions.length > 0 && <Analytics client={client} />}
+      {access.permissions.length > 0 && (
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <Analytics client={client} />
+        </Suspense>
+      )}
       <Modules client={client} access={access} from="/admin" />
     </>
   );
 }
 
 /** Admin modules shared by the Super Admin and Platform Staff dashboards. */
-async function Modules({
+function Modules({
   client,
   access,
   from,
@@ -190,30 +209,50 @@ async function Modules({
   return (
     <>
       {can(access, "users") && (
-        <UsersModule client={client} access={access} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <UsersModule client={client} access={access} from={from} />
+        </Suspense>
       )}
       {can(access, "organizations") && (
-        <OrganizationsModule client={client} access={access} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <OrganizationsModule client={client} access={access} from={from} />
+        </Suspense>
       )}
       {can(access, "hosting") && (
-        <HostingModule client={client} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <HostingModule client={client} from={from} />
+        </Suspense>
       )}
       {can(access, "tournaments") && (
-        <TournamentsModule client={client} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <TournamentsModule client={client} from={from} />
+        </Suspense>
       )}
       {can(access, "players") && (
-        <PlayersModule client={client} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <PlayersModule client={client} from={from} />
+        </Suspense>
       )}
       {can(access, "content") && (
-        <ContentModule client={client} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <ContentModule client={client} from={from} />
+        </Suspense>
       )}
       {can(access, "support") && (
-        <SupportModule client={client} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <SupportModule client={client} from={from} />
+        </Suspense>
       )}
       {can(access, "rankings") && (
-        <RankingsModule client={client} from={from} />
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <RankingsModule client={client} from={from} />
+        </Suspense>
       )}
-      {can(access, "audit") && <AuditModule client={client} />}
+      {can(access, "audit") && (
+        <Suspense fallback={<WorkspaceSkeleton />}>
+          <AuditModule client={client} />
+        </Suspense>
+      )}
     </>
   );
 }

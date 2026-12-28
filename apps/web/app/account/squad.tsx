@@ -42,6 +42,7 @@ type SquadRow = {
   name: string;
   tag: string;
   bio: string;
+  logo_path: string;
 };
 type Member = {
   squad_id: string;
@@ -85,7 +86,6 @@ type ReceivedInvite = {
   created_at: string;
   squads: { name: string; slug: string; tag: string } | null;
 };
-type SquadMedia = { id: string; logo_path: string };
 type SquadAnalytics = {
   played?: number;
   wins?: number;
@@ -206,8 +206,8 @@ function SquadAnalyticsTiles({ data }: { data: SquadAnalytics }) {
   );
 }
 
-function SquadLogo({ team, path }: { team: SquadRow; path?: string }) {
-  const logo = mediaUrl(path);
+function SquadLogo({ team }: { team: SquadRow }) {
+  const logo = mediaUrl(team.logo_path);
   return (
     <>
       {logo && (
@@ -294,66 +294,58 @@ export async function SquadWorkspace({ client, access, saved }: Workspace) {
     open,
     matches,
     leaders,
-    media,
     analytics,
   ] = await Promise.all([
-      client
-        .from("squads")
-        .select("id,slug,name,tag,bio")
-        .in("id", ids)
-        .order("name")
-        .returns<SquadRow[]>(),
-      client
-        .from("squad_memberships")
-        .select(
-          "squad_id,role,slot,player_profiles(id,handle,display_name,ign,role,player_private_ids(game_id,server_id))",
-        )
-        .in("squad_id", ids)
-        .is("left_at", null)
-        .returns<Member[]>(),
-      client
-        .from("squad_invites")
-        .select("id,squad_id,slot,created_at,player_profiles(handle,display_name)")
-        .in("squad_id", ids)
-        .eq("status", "pending")
-        .order("created_at", { ascending: false })
-        .returns<SentInvite[]>(),
-      client
-        .from("tournament_registrations")
-        .select("id,squad_id,status,created_at,tournaments(name,slug)")
-        .in("squad_id", ids)
-        .order("created_at", { ascending: false })
-        .returns<Registration[]>(),
-      client
-        .from("tournaments")
-        .select("id,name,slug")
-        .eq("published", true)
-        .eq("status", "Registration Open")
-        .order("starts_on", { ascending: true })
-        .returns<OpenTournament[]>(),
-      client
-        .from("matches")
-        .select(matchFields)
-        .or(
-          `squad_a.in.(${ids.join(",")}),squad_b.in.(${ids.join(",")})`,
-        )
-        .order("scheduled_at", { ascending: true, nullsFirst: false })
-        .limit(50)
-        .returns<Match[]>(),
-      Promise.all(
-        ids.map((id) =>
-          client.rpc("scope_people", { p_kind: "squad", p_id: id }),
-        ),
+    client
+      .from("squads")
+      .select("id,slug,name,tag,bio,logo_path")
+      .in("id", ids)
+      .order("name")
+      .returns<SquadRow[]>(),
+    client
+      .from("squad_memberships")
+      .select(
+        "squad_id,role,slot,player_profiles(id,handle,display_name,ign,role,player_private_ids(game_id,server_id))",
+      )
+      .in("squad_id", ids)
+      .is("left_at", null)
+      .returns<Member[]>(),
+    client
+      .from("squad_invites")
+      .select("id,squad_id,slot,created_at,player_profiles(handle,display_name)")
+      .in("squad_id", ids)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false })
+      .returns<SentInvite[]>(),
+    client
+      .from("tournament_registrations")
+      .select("id,squad_id,status,created_at,tournaments(name,slug)")
+      .in("squad_id", ids)
+      .order("created_at", { ascending: false })
+      .returns<Registration[]>(),
+    client
+      .from("tournaments")
+      .select("id,name,slug")
+      .eq("published", true)
+      .eq("status", "Registration Open")
+      .order("starts_on", { ascending: true })
+      .returns<OpenTournament[]>(),
+    client
+      .from("matches")
+      .select(matchFields)
+      .or(`squad_a.in.(${ids.join(",")}),squad_b.in.(${ids.join(",")})`)
+      .order("scheduled_at", { ascending: true, nullsFirst: false })
+      .limit(50)
+      .returns<Match[]>(),
+    Promise.all(
+      ids.map((id) =>
+        client.rpc("scope_people", { p_kind: "squad", p_id: id }),
       ),
-      client
-        .from("squads")
-        .select("id,logo_path")
-        .in("id", ids)
-        .returns<SquadMedia[]>(),
-      Promise.all(
-        ids.map((id) => client.rpc("squad_analytics", { p_squad: id })),
-      ),
-    ]);
+    ),
+    Promise.all(
+      ids.map((id) => client.rpc("squad_analytics", { p_squad: id })),
+    ),
+  ]);
   if (
     squads.error ||
     members.error ||
@@ -398,14 +390,7 @@ export async function SquadWorkspace({ client, access, saved }: Workspace) {
               </Link>
             </h2>
             {team.bio && <p>{team.bio}</p>}
-            {media.error ? (
-              <DataError />
-            ) : (
-              <SquadLogo
-                team={team}
-                path={media.data.find((m) => m.id === team.id)?.logo_path}
-              />
-            )}
+            <SquadLogo team={team} />
 
             <h3>Analytics</h3>
             {stats && !stats.error && stats.data ? (
@@ -878,7 +863,7 @@ export async function PlayerWorkspace({ client, access, saved }: Workspace) {
   }
 
   const playerId = access.player.id;
-  const [profile, invites, membership, tickets] = await Promise.all([
+  const [profile, invites, squadState, tickets] = await Promise.all([
     client
       .from("player_profiles")
       .select(
@@ -898,22 +883,28 @@ export async function PlayerWorkspace({ client, access, saved }: Workspace) {
       .select("squad_id,role,slot,squads(name,slug)")
       .eq("player_id", playerId)
       .is("left_at", null)
-      .maybeSingle<Membership>(),
+      .maybeSingle<Membership>()
+      .then(async (membership) => {
+        if (membership.error || !membership.data)
+          return { membership, matches: null };
+        const matches = await client
+          .from("matches")
+          .select(matchFields)
+          .or(
+            `squad_a.eq.${membership.data.squad_id},squad_b.eq.${membership.data.squad_id}`,
+          )
+          .order("scheduled_at", { ascending: false, nullsFirst: false })
+          .limit(20)
+          .returns<Match[]>();
+        return { membership, matches };
+      }),
     supportTickets(client, access.user_id),
   ]);
-  if (profile.error || invites.error || membership.error) return <DataError />;
+  const { membership, matches } = squadState;
+  if (profile.error || invites.error || membership.error || matches?.error)
+    return <DataError />;
 
   const squad = membership.data;
-  const matches = squad
-    ? await client
-        .from("matches")
-        .select(matchFields)
-        .or(`squad_a.eq.${squad.squad_id},squad_b.eq.${squad.squad_id}`)
-        .order("scheduled_at", { ascending: false, nullsFirst: false })
-        .limit(20)
-        .returns<Match[]>()
-    : null;
-  if (matches?.error) return <DataError />;
 
   return (
     <>

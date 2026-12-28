@@ -65,6 +65,11 @@ function watchScreen(change: () => void) {
   return () => query.removeEventListener("change", change);
 }
 
+function watchVisibility(change: () => void) {
+  document.addEventListener("visibilitychange", change);
+  return () => document.removeEventListener("visibilitychange", change);
+}
+
 let webgl: boolean | undefined;
 function hasWebGL() {
   if (webgl === undefined) {
@@ -99,12 +104,12 @@ function useQuality() {
   useEffect(() => {
     if (level === 2) return;
     let stop = () => {};
-    // Waits for the page load and the intro to finish before judging speed.
+    // Waits briefly for initial load before judging frame speed.
     const timer = setTimeout(() => {
       stop = sampleFrames((median) => {
         if (median > (level ? 50 : 24)) set(level + 1);
       });
-    }, 4000);
+    }, 1500);
     return () => {
       clearTimeout(timer);
       stop();
@@ -120,6 +125,11 @@ function Fibers() {
   const small = useSyncExternalStore(
     watchScreen,
     () => matchMedia(smallScreen).matches,
+  );
+  const hidden = useSyncExternalStore(
+    watchVisibility,
+    () => document.hidden,
+    () => false,
   );
   // A driver reset blanks the canvas for good, so start again on a new one.
   useEffect(() => {
@@ -143,8 +153,9 @@ function Fibers() {
         {...look}
         {...(small ? mobile : desktop)}
         {...(level ? { layers, threads, particles, sparkle } : {})}
-        {...(level === 2 ? { paused: true, mouseInteraction: false } : {})}
-        dpr={Math.min(devicePixelRatio, level ? 1 : 1.5)}
+        {...(level === 2 ? { mouseInteraction: false } : {})}
+        paused={level === 2 || hidden}
+        dpr={Math.min(devicePixelRatio, level ? 1 : 1.25)}
       />
     </div>
   );

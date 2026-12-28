@@ -97,7 +97,12 @@ test("Header search", async ({ page }) => {
   const menu = page.locator("header > nav");
   await expect(menu.getByText("Players", { exact: true })).toHaveCount(0);
   await expect(menu.getByText("Rankings", { exact: true })).toHaveCount(0);
-  await expect(menu.getByText("Sign In", { exact: true })).toHaveCount(0);
+  await expect(
+    menu.getByRole("link", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  await expect(
+    menu.getByRole("link", { name: "Sign up", exact: true }),
+  ).toHaveCount(0);
   await input.fill("");
   await expect(page.locator(".search-row")).toHaveText([
     "Browse all teams",
@@ -122,14 +127,23 @@ test("Single sign-in, Player sign-up and protected dashboards", async ({
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(page.locator(".login-role")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Create account" }).click();
+  await page.getByRole("link", { name: "Sign up", exact: true }).click();
   await expect(page).toHaveURL(/\/register$/);
   await expect(
-    page.getByRole("heading", { name: "Create your player account" }),
+    page.getByRole("heading", { name: "Create your account" }),
   ).toBeVisible();
+  await expect(page.locator(".signup-roles button")).toHaveCount(3);
+  for (const pathLabel of ["Organization", "Player / Squad", "Referee"]) {
+    await expect(
+      page
+        .locator(".signup-roles")
+        .getByRole("button", { name: new RegExp(`^${pathLabel}\\b`) }),
+    ).toBeVisible();
+  }
   await expect(page.getByLabel("Display name")).toBeVisible();
   await expect(page.locator("form select")).toHaveCount(0);
   await expect(page.locator("input[name=role]")).toHaveCount(0);

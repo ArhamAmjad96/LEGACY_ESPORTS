@@ -21,7 +21,7 @@ export function DashboardLink({
   children: React.ReactNode;
 }) {
   return (
-    <Link href={href} aria-current={active ? "page" : undefined}>
+    <Link href={href} prefetch={true} aria-current={active ? "page" : undefined}>
       {children}
       <PendingIndicator />
     </Link>

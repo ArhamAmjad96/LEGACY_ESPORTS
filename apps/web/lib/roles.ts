@@ -100,6 +100,54 @@ export function dashboardsFor(access: Access): DashboardKey[] {
   return list;
 }
 
+/**
+ * Dashboards shown in the sidebar for this account's active role(s) and
+ * onboarding preference. Purely a UI display filter — dashboardsFor() and
+ * Postgres RLS/RPCs enforce actual access.
+ */
+export function sidebarDashboardsFor(
+  access: Access,
+  onboardingPath?: string | null,
+): DashboardKey[] {
+  if (access.platform_role === "super_admin") return dashboardsFor(access);
+
+  const isReferee = access.tournaments.some((t) => t.role === "referee");
+  const isTournamentAdmin = tournamentAdminIds(access).length > 0;
+  const list: DashboardKey[] = [];
+
+  if (access.platform_role === "platform_staff") {
+    list.push("admin");
+    if (access.organizations.length > 0) list.push("org-admin");
+    if (
+      access.organizations.length > 0 ||
+      isTournamentAdmin ||
+      can(access, "tournaments")
+    )
+      list.push("tournament-admin");
+    if (isReferee) list.push("referee");
+    if (access.squads.length > 0) list.push("squad");
+    if (access.player) list.push("player");
+    return list;
+  }
+
+  const isOrgUser =
+    access.organizations.length > 0 || onboardingPath === "/org-admin";
+  if (isOrgUser) {
+    list.push("org-admin");
+    if (access.organizations.length > 0 || isTournamentAdmin)
+      list.push("tournament-admin");
+    if (isReferee) list.push("referee");
+    if (access.squads.length > 0) list.push("squad");
+    if (access.player) list.push("player");
+    return list;
+  }
+
+  if (isTournamentAdmin) list.push("tournament-admin");
+  if (isReferee) list.push("referee");
+  list.push("squad", "player");
+  return list;
+}
+
 export function primaryDashboard(access: Access): DashboardKey {
   if (access.platform_role === "super_admin") return "super-admin";
   if (access.platform_role === "platform_staff") return "admin";
@@ -112,7 +160,12 @@ export function primaryDashboard(access: Access): DashboardKey {
 
 export type AccountLink = { href: string; label: string };
 
-export function dashboardLink(access: Access): AccountLink {
-  const key = primaryDashboard(access);
+export function dashboardLink(
+  access: Access,
+  onboardingPath?: string | null,
+): AccountLink {
+  const base = primaryDashboard(access);
+  const key =
+    base === "player" && onboardingPath === "/org-admin" ? "org-admin" : base;
   return { href: "/" + key, label: dashboards[key].label };
 }

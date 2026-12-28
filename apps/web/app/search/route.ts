@@ -47,17 +47,22 @@ const tables: Record<string, { from: string; name: string; columns: string }> =
     },
   };
 
+const cacheHeaders = {
+  "Cache-Control": "public, s-maxage=10, stale-while-revalidate=30",
+};
+
 export async function GET(request: NextRequest) {
   const term = (request.nextUrl.searchParams.get("q") ?? "")
     .replace(/[%_*\\]/g, "")
     .trim()
     .slice(0, 50)
     .toLowerCase();
-  if (!term) return Response.json([]);
+  if (!term) return Response.json([], { headers: cacheHeaders });
 
   // Same rule as the directory pages: real records once Supabase is set up.
   const client = await supabase();
-  if (!client && process.env.LEGACY_DEMO === "0") return Response.json([]);
+  if (!client && process.env.LEGACY_DEMO === "0")
+    return Response.json([], { headers: cacheHeaders });
   try {
     const groups = await Promise.all(
       Object.entries(tables).map(async ([kind, table]): Promise<Group> => {
@@ -85,7 +90,10 @@ export async function GET(request: NextRequest) {
         };
       }),
     );
-    return Response.json(groups.filter((group) => group.items.length));
+    return Response.json(
+      groups.filter((group) => group.items.length),
+      { headers: cacheHeaders },
+    );
   } catch {
     return Response.json({ error: "Search unavailable" }, { status: 503 });
   }
